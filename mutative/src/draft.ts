@@ -136,7 +136,11 @@ function finalizeSet(set: Set<unknown>, seen: Set<unknown>): void {
   }
 }
 
-function finalizeMapKeys(map: Map<unknown, unknown>, keys: Iterable<unknown>, seen: Set<unknown>): void {
+function finalizeMapKeys(
+  map: Map<unknown, unknown>,
+  keys: Iterable<unknown>,
+  seen: Set<unknown>,
+): void {
   for (const key of keys) {
     if (map.has(key)) {
       const item = map.get(key);

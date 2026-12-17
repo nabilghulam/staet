@@ -115,8 +115,7 @@ export function createAccessorNode(
 
   const base: Record<PropertyKey, unknown> = {
     get: () => readPath(core.get(), path),
-    set: (updater: ValueUpdater<unknown, boolean>) =>
-      setPathValue(core, path, updater, actionName),
+    set: (updater: ValueUpdater<unknown, boolean>) => setPathValue(core, path, updater, actionName),
     subscribe: (listener: (value: unknown, prev: unknown) => void): Unsubscribe => {
       let prev = readPath(core.get(), path);
       return core.subscribe((nextState) => {

@@ -94,6 +94,7 @@ export function trackAssigned(state: DraftState, key: unknown, value: unknown): 
     state.assigned?.delete(key);
   }
 }
+export function createMapSetTraps(
   createChild: (value: unknown, parent: DraftState) => unknown,
 ): ProxyHandler<DraftState> {
   return {

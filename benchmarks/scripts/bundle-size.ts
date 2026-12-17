@@ -1,6 +1,24 @@
 import path from "node:path";
 import zlib from "node:zlib";
 
+declare const Bun: {
+  build(options: {
+    entrypoints: Array<string>;
+    minify?: boolean;
+    format?: string;
+    target?: string;
+    external?: Array<string>;
+  }): Promise<{
+    success: boolean;
+    logs: Array<unknown>;
+    outputs: Array<{ text(): Promise<string> }>;
+  }>;
+};
+
+const STAET_PROXY = "@staet/proxy";
+const STAET_CORE = "@staet/core";
+const fmt = (b: number) => `${(b / 1024).toFixed(2)} KB`;
+
 interface EntrySpec {
   label: string;
   entry: string;
@@ -17,20 +35,20 @@ const entries: Array<EntrySpec> = [
     budgetGzipBytes: 2560,
   },
   {
-    label: "@staet/proxy",
+    label: STAET_PROXY,
     entry: path.join(root, "proxy/dist/index.mjs"),
     budgetGzipBytes: 1536,
   },
   {
     label: "@staet/tracked",
     entry: path.join(root, "tracked/dist/index.mjs"),
-    external: ["react", "@staet/proxy"],
+    external: ["react", STAET_PROXY],
     budgetGzipBytes: 1024,
   },
   {
-    label: "@staet/core",
+    label: STAET_CORE,
     entry: path.join(root, "core/dist/index.mjs"),
-    external: ["@staet/mutative", "@staet/proxy"],
+    external: ["@staet/mutative", STAET_PROXY],
     budgetGzipBytes: 3072,
   },
   {
@@ -42,13 +60,13 @@ const entries: Array<EntrySpec> = [
   {
     label: "staet/watch",
     entry: path.join(root, "staet/dist/watch.mjs"),
-    external: ["@staet/proxy"],
+    external: [STAET_PROXY],
     budgetGzipBytes: 1024,
   },
   {
     label: "staet/derive",
     entry: path.join(root, "staet/dist/derive.mjs"),
-    external: ["react", "@staet/core", "@staet/proxy"],
+    external: ["react", STAET_CORE, STAET_PROXY],
     budgetGzipBytes: 1536,
   },
   {
@@ -59,19 +77,19 @@ const entries: Array<EntrySpec> = [
   {
     label: "@staet/persist",
     entry: path.join(root, "persist/dist/index.mjs"),
-    external: ["@staet/core"],
+    external: [STAET_CORE],
     budgetGzipBytes: 2560,
   },
   {
     label: "@staet/history",
     entry: path.join(root, "history/dist/index.mjs"),
-    external: ["@staet/core"],
+    external: [STAET_CORE],
     budgetGzipBytes: 1536,
   },
   {
     label: "@staet/devtools",
     entry: path.join(root, "devtools/dist/index.mjs"),
-    external: ["@staet/core"],
+    external: [STAET_CORE],
     budgetGzipBytes: 1536,
   },
 ];
@@ -104,7 +122,6 @@ for (const spec of entries) {
     failed = true;
   }
 
-  const fmt = (b: number) => `${(b / 1024).toFixed(2)} KB`;
   console.log(
     `| ${spec.label} | ${fmt(minBytes)} | ${fmt(gzipBytes)} | ${budget ? fmt(budget) : "—"} | ${ok ? "PASS" : "FAIL"} |`,
   );
