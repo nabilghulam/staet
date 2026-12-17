@@ -59,4 +59,25 @@ describe("@staet/core parity features", () => {
     p2.destroy();
     expect(onDestroy).toHaveBeenCalledTimes(2);
   });
+
+  it("does not leak revoked draft proxies when returning partial or nested updates", () => {
+    const store = createStore(() => ({
+      groups: { g1: { tabs: [{ id: "a" }] } } as Record<string, { tabs: Array<{ id: string }> }>,
+      items: [{ id: 1 }],
+    }));
+
+    // Returning a partial object from set((draft) => ({ ... }))
+    store.set((draft) => ({
+      groups: { ...draft.groups, g2: { tabs: [...draft.groups.g1!.tabs, { id: "b" }] } },
+    }));
+
+    // Returning a spread array from field.set((prev) => [...prev, ...])
+    store.items.set((prev) => [...prev, { id: 2 }]);
+
+    const state = store.get();
+    expect(Array.isArray(state.groups.g1!.tabs)).toBe(true);
+    expect(Array.isArray(state.groups.g2!.tabs)).toBe(true);
+    expect(Array.isArray(state.items)).toBe(true);
+    expect(() => JSON.stringify(state)).not.toThrow();
+  });
 });

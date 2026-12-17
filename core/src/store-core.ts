@@ -1,4 +1,4 @@
-import { create as mutativeCreate, rawReturn } from "@staet/mutative";
+import { create as mutativeCreate, isRawReturn, type RawReturnBox } from "@staet/mutative";
 import { getUntracked } from "@staet/proxy";
 import { batch, isBatching, scheduleFlush } from "./batch";
 import type {
@@ -139,11 +139,18 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
           if (result === undefined || result === draft) {
             return;
           }
+          if (isRawReturn(result)) {
+            return result as RawReturnBox<T>;
+          }
           const clean = unwrapFast(result);
           if (isPlainRecord(clean)) {
-            return rawReturn({ ...prevState, ...clean } as T);
+            const nextDraft = draft as Record<string, unknown>;
+            for (const key of Object.keys(clean)) {
+              nextDraft[key] = clean[key];
+            }
+            return;
           }
-          return rawReturn(clean as T);
+          return clean as T;
         });
       } else {
         const result = (updater as (s: T) => unknown)(prevState);

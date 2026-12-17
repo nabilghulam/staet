@@ -105,4 +105,41 @@ describe("@staet/mutative", () => {
     expect(next.createdAt).toBe(createdAt);
     expect(next.fn).toBe(fn);
   });
+
+  it("finalizes draft proxies nested inside newly assigned objects, arrays, Maps, and Sets", () => {
+    const base = {
+      groups: { g1: { tabs: [{ id: "t1" }], open: true } } as Record<
+        string,
+        { tabs: Array<{ id: string }>; open: boolean }
+      >,
+      items: [{ id: 1 }, { id: 2 }],
+      map: new Map<string, { nested: number }>([["a", { nested: 1 }]]),
+      set: new Set<{ id: number }>(),
+    };
+
+    const next = create(base, (draft) => {
+      // Spread objects/arrays containing nested draft proxies
+      draft.groups = {
+        ...draft.groups,
+        g2: { tabs: [...draft.groups.g1!.tabs, { id: "t2" }], open: false },
+      };
+      draft.items = [...draft.items, { id: 3 }];
+      draft.map.set("b", draft.map.get("a")!);
+      draft.map.set("c", { nested: draft.items[0]!.id });
+      draft.set.add(draft.items[0]!);
+    });
+
+    // None of the finalized values may be revoked proxies
+    expect(Array.isArray(next.groups.g1!.tabs)).toBe(true);
+    expect(Array.isArray(next.groups.g2!.tabs)).toBe(true);
+    expect(Array.isArray(next.items)).toBe(true);
+    expect(isDraft(next.groups.g1)).toBe(false);
+    expect(isDraft(next.groups.g2!.tabs[0])).toBe(false);
+    expect(isDraft(next.items[0])).toBe(false);
+    expect(isDraft(next.map.get("b"))).toBe(false);
+    expect(next.groups.g2!.tabs).toEqual([{ id: "t1" }, { id: "t2" }]);
+    expect(next.map.get("b")).toEqual({ nested: 1 });
+    expect([...next.set]).toEqual([{ id: 1 }]);
+    expect(() => JSON.stringify(next.groups)).not.toThrow();
+  });
 });

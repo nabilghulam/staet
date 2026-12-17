@@ -7,6 +7,7 @@ import {
   latest,
   markChanged,
   shallowCopy,
+  trackAssigned,
 } from "./helpers";
 import {
   DRAFT_MAP,
@@ -35,6 +36,7 @@ function createDraftProxy(
     modified: false,
     finalized: false,
     drafts: undefined,
+    assigned: undefined,
     proxy: undefined,
     revoke: () => {
       /* assigned below */
@@ -58,7 +60,7 @@ function createDraftProxy(
             }
             const source = latest(targetState) as Record<PropertyKey, unknown>;
             const value = Reflect.get(source, prop, receiver);
-            if (getDraftType(value) === -1) {
+            if (getDraftState(value) || getDraftType(value) === -1) {
               return value;
             }
             const child = createChild(value, targetState);
@@ -76,13 +78,7 @@ function createDraftProxy(
               return true;
             }
             markChanged(targetState);
-            const valueDraft = getDraftState(value);
-            if (valueDraft) {
-              targetState.drafts ??= new Map();
-              targetState.drafts.set(prop, valueDraft);
-            } else {
-              targetState.drafts?.delete(prop);
-            }
+            trackAssigned(targetState, prop, value);
             (targetState.copy as Record<PropertyKey, unknown>)[prop] = value;
             return true;
           },
@@ -93,6 +89,7 @@ function createDraftProxy(
             }
             markChanged(targetState);
             targetState.drafts?.delete(prop);
+            targetState.assigned?.delete(prop);
             return Reflect.deleteProperty(targetState.copy as object, prop);
           },
           has(targetState, prop) {
@@ -121,6 +118,36 @@ function createDraftProxy(
   return proxy;
 }
 
+function finalizeSet(set: Set<unknown>, seen: Set<unknown>): void {
+  let changed = false;
+  const nextItems: Array<unknown> = [];
+  for (const item of set) {
+    const next = finalizeValue(item, seen);
+    if (next !== item) {
+      changed = true;
+    }
+    nextItems.push(next);
+  }
+  if (changed) {
+    set.clear();
+    for (const item of nextItems) {
+      set.add(item);
+    }
+  }
+}
+
+function finalizeMapKeys(map: Map<unknown, unknown>, keys: Iterable<unknown>, seen: Set<unknown>): void {
+  for (const key of keys) {
+    if (map.has(key)) {
+      const item = map.get(key);
+      const next = finalizeValue(item, seen);
+      if (next !== item) {
+        map.set(key, next);
+      }
+    }
+  }
+}
+
 function finalizeValue(value: unknown, seen: Set<unknown>): unknown {
   if (isRawReturn(value)) {
     return value.value;
@@ -142,6 +169,25 @@ function finalizeValue(value: unknown, seen: Set<unknown>): unknown {
           (copy as Map<unknown, unknown>).set(key, finalizedChild);
         } else {
           (copy as Record<PropertyKey, unknown>)[key as PropertyKey] = finalizedChild;
+        }
+      }
+    }
+    if (state.assigned) {
+      if (state.type === DRAFT_MAP) {
+        finalizeMapKeys(copy as Map<unknown, unknown>, state.assigned, seen);
+      } else if (state.type === DRAFT_SET) {
+        finalizeSet(copy as Set<unknown>, seen);
+      } else {
+        const record = copy as Record<PropertyKey, unknown>;
+        for (const key of state.assigned) {
+          const prop = key as PropertyKey;
+          if (prop in record) {
+            const item = record[prop];
+            const next = finalizeValue(item, seen);
+            if (next !== item) {
+              record[prop] = next;
+            }
+          }
         }
       }
     }
@@ -170,6 +216,12 @@ function finalizeValue(value: unknown, seen: Set<unknown>): unknown {
         value[key] = next;
       }
     }
+  } else if (value instanceof Map) {
+    seen.add(value);
+    finalizeMapKeys(value, value.keys(), seen);
+  } else if (value instanceof Set) {
+    seen.add(value);
+    finalizeSet(value, seen);
   }
   return value;
 }

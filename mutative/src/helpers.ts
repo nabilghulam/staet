@@ -78,7 +78,22 @@ export function markChanged(state: DraftState): void {
   }
 }
 
-export function createMapSetTraps(
+export function trackAssigned(state: DraftState, key: unknown, value: unknown): void {
+  const valueDraft = getDraftState(value);
+  if (valueDraft) {
+    state.drafts ??= new Map();
+    state.drafts.set(key, valueDraft);
+    state.assigned?.delete(key);
+    return;
+  }
+  state.drafts?.delete(key);
+  if (typeof value === "object" && value !== null) {
+    state.assigned ??= new Set();
+    state.assigned.add(key);
+  } else {
+    state.assigned?.delete(key);
+  }
+}
   createChild: (value: unknown, parent: DraftState) => unknown,
 ): ProxyHandler<DraftState> {
   return {
@@ -111,7 +126,7 @@ function getMapMethod(
         return existing.proxy;
       }
       const value = map.get(key);
-      if (getDraftType(value) === -1) {
+      if (getDraftState(value) || getDraftType(value) === -1) {
         return value;
       }
       const child = createChild(value, state);
@@ -128,7 +143,7 @@ function getMapMethod(
       const currentMap = latest(state) as Map<unknown, unknown>;
       if (!currentMap.has(key) || !Object.is(currentMap.get(key), value)) {
         markChanged(state);
-        state.drafts?.delete(key);
+        trackAssigned(state, key, value);
         (state.copy as Map<unknown, unknown>).set(key, value);
       }
       return state.proxy;
@@ -141,6 +156,7 @@ function getMapMethod(
       }
       markChanged(state);
       state.drafts?.delete(key);
+      state.assigned?.delete(key);
       return (state.copy as Map<unknown, unknown>).delete(key);
     };
   }
@@ -149,6 +165,7 @@ function getMapMethod(
       if ((latest(state) as Map<unknown, unknown>).size > 0) {
         markChanged(state);
         state.drafts?.clear();
+        state.assigned?.clear();
         (state.copy as Map<unknown, unknown>).clear();
       }
     };
@@ -163,6 +180,10 @@ function getSetMethod(state: DraftState, prop: PropertyKey): unknown {
     return (value: unknown) => {
       if (!(latest(state) as Set<unknown>).has(value)) {
         markChanged(state);
+        if (typeof value === "object" && value !== null) {
+          state.assigned ??= new Set();
+          state.assigned.add(value);
+        }
         (state.copy as Set<unknown>).add(value);
       }
       return state.proxy;

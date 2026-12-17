@@ -25,6 +25,7 @@ export interface DraftState {
   modified: boolean;
   finalized: boolean;
   drafts: Map<unknown, DraftState> | undefined;
+  assigned: Set<unknown> | undefined;
   proxy: unknown;
   revoke: () => void;
 }
