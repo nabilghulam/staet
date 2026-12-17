@@ -27,3 +27,15 @@ _Avoid_: Context wrapper, store provider HOC
 **Plugin**:
 An opt-in extension passed via a **Store**'s `plugins` option that hooks into its lifecycle and update pipeline without bundling unused features into core.
 _Avoid_: Middleware proxy, store enhancer
+
+**Derived Store**:
+A read-only reactive value computed from one or more **Stores** that updates subscribers only when its derived output changes.
+_Avoid_: Computed atom, selector store, cross-store view
+
+**Watcher**:
+An auto-tracking reactive side effect that subscribes to whichever **Store** properties it reads during execution and re-runs with cleanup when those properties change.
+_Avoid_: Observer, autorun, reactive listener
+
+**Store Family**:
+A keyed registry of independent **Store** instances created on demand per parameter, with explicit lifecycle removal that destroys evicted instances.
+_Avoid_: Atom family, dynamic store map, store pool
