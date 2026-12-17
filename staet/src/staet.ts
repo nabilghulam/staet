@@ -7,7 +7,7 @@ import {
   type StateCreator,
   type StoreCore,
 } from "@staet/core";
-import { createContext, createElement, useContext, useEffect, useRef } from "react";
+import { createContext, createElement, useContext, useEffect, useState } from "react";
 import type { StaetConfig, StaetProviderProps, StaetStore } from "./types";
 import { useStorePath, useStoreRoot, useStoreSelected } from "./use-store";
 
@@ -19,10 +19,19 @@ export function staet<T extends object>(
   const useProviderContext = config?.provider ?? false;
   const StoreContext = createContext<StoreCore<T, true> | null>(null);
 
+  function useActiveCore(fallback: StoreCore<T, true>): StoreCore<T, boolean> {
+    const scoped = useContext(StoreContext);
+    return (useProviderContext ? (scoped ?? fallback) : fallback) as unknown as StoreCore<
+      T,
+      boolean
+    >;
+  }
+
   const vanilla = createStore(creator, config, {
     use: (core, path, selector, equalityFn) => {
-      const scoped = useProviderContext ? useContext(StoreContext) : null;
-      const activeCore = (scoped ?? core) as unknown as StoreCore<Record<string, unknown>, boolean>;
+      const activeCore = useActiveCore(
+        core as unknown as StoreCore<T, true>,
+      ) as unknown as StoreCore<Record<string, unknown>, boolean>;
       return useStorePath(activeCore, path, tracked, selector, equalityFn);
     },
   });
@@ -30,42 +39,36 @@ export function staet<T extends object>(
   const rootCore = vanilla[SUBSTORE_SYMBOL].core as unknown as StoreCore<T, true>;
 
   function Provider(props: StaetProviderProps<T>) {
-    const scopedRef = useRef<StoreCore<T, true> | null>(null);
-    if (scopedRef.current === null) {
+    const [scopedCore] = useState(() => {
       const scopedVanilla = createStore(creator, { ...config, isolateSubstores: true });
-      const scopedCore = scopedVanilla[SUBSTORE_SYMBOL].core as unknown as StoreCore<T, true>;
+      const core = scopedVanilla[SUBSTORE_SYMBOL].core as unknown as StoreCore<T, true>;
       if (props.initialValue) {
-        scopedCore.set(props.initialValue as never, "provider:init");
+        core.set(props.initialValue as never, "provider:init");
       }
-      scopedRef.current = scopedCore;
-    }
+      return core;
+    });
 
     useEffect(() => {
-      if (props.value && scopedRef.current) {
-        scopedRef.current.set(props.value as never, "provider:value");
+      if (props.value) {
+        scopedCore.set(props.value as never, "provider:value");
       }
-    }, [props.value]);
+    }, [props.value, scopedCore]);
 
     useEffect(() => {
-      const currentCore = scopedRef.current;
       return () => {
-        currentCore?.destroy();
+        scopedCore.destroy();
       };
-    }, []);
+    }, [scopedCore]);
 
-    return createElement(StoreContext.Provider, { value: scopedRef.current }, props.children);
+    return createElement(StoreContext.Provider, { value: scopedCore }, props.children);
   }
 
   function useRoot<Selected = T>(
     selector?: (state: T) => Selected,
     equalityFn?: EqualityFn<Selected>,
   ): T | Selected {
-    const scoped = useProviderContext ? useContext(StoreContext) : null;
-    const activeCore = (scoped ?? rootCore) as unknown as StoreCore<T, boolean>;
-    if (selector) {
-      return useStoreSelected(activeCore, selector, equalityFn);
-    }
-    return useStoreRoot(activeCore, tracked);
+    const activeCore = useActiveCore(rootCore);
+    return useStoreRoot(activeCore, tracked, selector, equalityFn);
   }
 
   let effectsObj: Record<string, unknown> | undefined;
@@ -106,8 +109,7 @@ export function staet<T extends object>(
             const entry = withComputed[key];
             if (entry) {
               entry.use = () => {
-                const scoped = useProviderContext ? useContext(StoreContext) : null;
-                const activeCore = (scoped ?? rootCore) as unknown as StoreCore<T, boolean>;
+                const activeCore = useActiveCore(rootCore);
                 return useStoreSelected(
                   activeCore,
                   (s) => (getMemoized(activeCore, s) as Record<string, unknown>)[key],
