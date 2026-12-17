@@ -8,6 +8,9 @@ import type {
   StateListener,
   StateUpdater,
   StoreCore,
+  StoreSubscribe,
+  SubscribeOptions,
+  Unsubscribe,
 } from "./types";
 
 let nextStoreId = 0;
@@ -173,6 +176,36 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
     commit(nextState, actionName);
   };
 
+  const subscribe: StoreSubscribe<T> = ((
+    arg1: StateListener<T> | ((state: T) => unknown),
+    arg2?: { fireImmediately?: boolean } | ((value: unknown, prev: unknown) => void),
+    arg3?: SubscribeOptions<unknown>,
+  ): Unsubscribe => {
+    if (typeof arg2 === "function") {
+      const selector = arg1 as (state: T) => unknown;
+      const listener = arg2;
+      const equalityFn = arg3?.equalityFn ?? Object.is;
+      let prevSelected = selector(getView());
+      if (arg3?.fireImmediately) {
+        listener(prevSelected, prevSelected);
+      }
+      return addHook(listeners, (next) => {
+        const nextSelected = selector(next);
+        if (!equalityFn(prevSelected, nextSelected)) {
+          const previous = prevSelected;
+          prevSelected = nextSelected;
+          listener(nextSelected, previous);
+        }
+      });
+    }
+    const listener = arg1 as StateListener<T>;
+    if (arg2?.fireImmediately) {
+      const current = getView();
+      listener(current, current);
+    }
+    return addHook(listeners, listener);
+  }) as StoreSubscribe<T>;
+
   const core: StoreCore<T, Mutative> = {
     id,
     mutative,
@@ -181,7 +214,7 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
     getInitialState: () => initialState,
     set,
     setRaw: (nextState, actionName, silent) => commit(nextState, actionName, silent),
-    subscribe: (listener) => addHook(listeners, listener),
+    subscribe,
     reset: () => commit(initialState, "reset"),
     destroy: () => {
       for (const hook of destroyHooks) {

@@ -71,14 +71,26 @@ export function createStore<T extends object>(
   const cleanInitial: Record<string, unknown> = {};
   const pendingRefs = new Map<string, unknown>();
   const substores = new Map<string, SubstoreDescriptor>();
+  const ownedChildCores: Array<StoreCore<Record<string, unknown>, boolean>> = [];
 
   for (const [key, value] of Object.entries(rawInitial)) {
     if (isRefDescriptor(value)) {
       pendingRefs.set(key, value.initialValue);
     } else if (isSubstore(value)) {
       const desc = value[SUBSTORE_SYMBOL];
-      substores.set(key, desc);
-      cleanInitial[key] = desc.core.get();
+      if (config?.isolateSubstores) {
+        const isolated = createStore(desc.creator, {
+          ...desc.config,
+          isolateSubstores: true,
+        });
+        const isolatedDesc = isolated[SUBSTORE_SYMBOL];
+        substores.set(key, isolatedDesc);
+        ownedChildCores.push(isolatedDesc.core);
+        cleanInitial[key] = isolatedDesc.core.get();
+      } else {
+        substores.set(key, desc);
+        cleanInitial[key] = desc.core.get();
+      }
     } else {
       cleanInitial[key] = value;
     }
@@ -132,6 +144,11 @@ export function createStore<T extends object>(
     core.onDestroy(() => {
       unsubChild();
       unsubParent();
+    });
+  }
+  for (const childCore of ownedChildCores) {
+    core.onDestroy(() => {
+      childCore.destroy();
     });
   }
 

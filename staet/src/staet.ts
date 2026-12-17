@@ -32,7 +32,7 @@ export function staet<T extends object>(
   function Provider(props: StaetProviderProps<T>) {
     const scopedRef = useRef<StoreCore<T, true> | null>(null);
     if (scopedRef.current === null) {
-      const scopedVanilla = createStore(creator, config);
+      const scopedVanilla = createStore(creator, { ...config, isolateSubstores: true });
       const scopedCore = scopedVanilla[SUBSTORE_SYMBOL].core as unknown as StoreCore<T, true>;
       if (props.initialValue) {
         scopedCore.set(props.initialValue as never, "provider:init");
@@ -68,6 +68,8 @@ export function staet<T extends object>(
     return useStoreRoot(activeCore, tracked);
   }
 
+  let effectsObj: Record<string, unknown> | undefined;
+
   const reactStore = new Proxy(vanilla as unknown as Record<PropertyKey, unknown>, {
     get(target, prop, receiver) {
       if (prop === "use") {
@@ -89,23 +91,43 @@ export function staet<T extends object>(
               use?: () => unknown;
             }
           >;
-          const sample = selector(rootCore.get());
+          const cache = new WeakMap<object, { lastState: T; lastResult: C }>();
+          const getMemoized = (activeCore: StoreCore<T, boolean>, state: T): C => {
+            const hit = cache.get(activeCore);
+            if (hit && Object.is(hit.lastState, state)) {
+              return hit.lastResult;
+            }
+            const next = selector(state);
+            cache.set(activeCore, { lastState: state, lastResult: next });
+            return next;
+          };
+          const sample = getMemoized(rootCore as unknown as StoreCore<T, boolean>, rootCore.get());
           for (const key of Object.keys(sample)) {
             const entry = withComputed[key];
             if (entry) {
-              entry.use = () =>
-                useStoreSelected(
-                  rootCore as unknown as StoreCore<T, boolean>,
-                  (s) => (selector(s) as Record<string, unknown>)[key],
+              entry.use = () => {
+                const scoped = useProviderContext ? useContext(StoreContext) : null;
+                const activeCore = (scoped ?? rootCore) as unknown as StoreCore<T, boolean>;
+                return useStoreSelected(
+                  activeCore,
+                  (s) => (getMemoized(activeCore, s) as Record<string, unknown>)[key],
                 );
+              };
             }
           }
           return reactStore;
         };
       }
       if (prop === "effects") {
+        if (effectsObj !== undefined) {
+          return effectsObj;
+        }
         return <E extends object>(factory: (store: StaetStore<T, true>) => E) => {
-          vanilla.effects(() => factory(reactStore as unknown as StaetStore<T, true>));
+          effectsObj = factory(reactStore as unknown as StaetStore<T, true>) as Record<
+            string,
+            unknown
+          >;
+          vanilla.effects(() => effectsObj as E);
           return reactStore;
         };
       }

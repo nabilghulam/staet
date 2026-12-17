@@ -11,6 +11,15 @@ export function useStoreSelected<T extends object, Selected>(
     hasValue: false,
     value: undefined,
   });
+  const serverPrevRef = useRef<{
+    hasValue: boolean;
+    value: Selected | undefined;
+    initial: T | undefined;
+  }>({
+    hasValue: false,
+    value: undefined,
+    initial: undefined,
+  });
 
   const subscribe = useCallback(
     (onStoreChange: () => void) => core.subscribe(onStoreChange),
@@ -27,7 +36,24 @@ export function useStoreSelected<T extends object, Selected>(
     return next;
   }, [core, selector, equalityFn]);
 
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const getServerSnapshot = useCallback((): Selected => {
+    const initial = core.getInitialState();
+    if (serverPrevRef.current.hasValue && Object.is(serverPrevRef.current.initial, initial)) {
+      return serverPrevRef.current.value as Selected;
+    }
+    const next = selector(initial);
+    if (
+      serverPrevRef.current.hasValue &&
+      equalityFn(serverPrevRef.current.value as Selected, next)
+    ) {
+      serverPrevRef.current.initial = initial;
+      return serverPrevRef.current.value as Selected;
+    }
+    serverPrevRef.current = { hasValue: true, value: next, initial };
+    return next;
+  }, [core, selector, equalityFn]);
+
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 
 export function useStoreRoot<T extends object>(core: StoreCore<T, boolean>, tracked: boolean): T {
@@ -36,11 +62,12 @@ export function useStoreRoot<T extends object>(core: StoreCore<T, boolean>, trac
     [core],
   );
   const getSnapshot = useCallback(() => core.get(), [core]);
+  const getServerSnapshot = useCallback(() => core.getInitialState(), [core]);
 
   if (tracked) {
-    return useTrackedStore(subscribe, getSnapshot, getSnapshot);
+    return useTrackedStore(subscribe, getSnapshot, getServerSnapshot);
   }
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }
 
 export function useStorePath(
@@ -58,9 +85,10 @@ export function useStorePath(
     [core],
   );
   const getSnapshot = useCallback(() => readPath(core.get(), path), [core, path]);
+  const getServerSnapshot = useCallback(() => readPath(core.getInitialState(), path), [core, path]);
 
   if (tracked) {
-    return useTrackedStore(subscribe, getSnapshot, getSnapshot);
+    return useTrackedStore(subscribe, getSnapshot, getServerSnapshot);
   }
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

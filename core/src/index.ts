@@ -26,6 +26,8 @@ export {
   type StoreConfig,
   type StoreCore,
   type StorePlugin,
+  type StoreSubscribe,
+  type SubscribeOptions,
   type SubstoreDescriptor,
   type Unsubscribe,
   type UnwrapState,

@@ -41,10 +41,23 @@ export interface StaetPersistHandle<T> {
   clearStorage: () => Promise<void>;
 }
 
+export interface StaetHistoryHandle<Snapshot = unknown> {
+  undo: (steps?: number) => void;
+  redo: (steps?: number) => void;
+  canUndo: () => boolean;
+  canRedo: () => boolean;
+  clear: () => void;
+  pause: () => void;
+  resume: () => void;
+  isPaused: () => boolean;
+  getPast: () => ReadonlyArray<Snapshot>;
+  getFuture: () => ReadonlyArray<Snapshot>;
+}
+
 export interface StaetProviderProps<T extends object> {
   children?: ReactNode;
-  initialValue?: Partial<T>;
-  value?: Partial<T>;
+  initialValue?: Partial<UnwrapState<T>>;
+  value?: Partial<UnwrapState<T>>;
 }
 
 export interface StaetAccessor<V, Mutative extends boolean = true> {
@@ -80,6 +93,7 @@ export interface StaetStoreBase<T extends object, Mutative extends boolean = tru
   readonly id: string;
   readonly [SUBSTORE_SYMBOL]: SubstoreDescriptor;
   readonly persist?: StaetPersistHandle<T>;
+  readonly history?: StaetHistoryHandle<Partial<T>>;
   use: StaetUseHook<UnwrapState<T>>;
   get: () => UnwrapState<T>;
   set: StoreCore<T, Mutative>["set"];

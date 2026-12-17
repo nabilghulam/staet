@@ -1,0 +1,33 @@
+{
+  "name": "@staet/history",
+  "version": "0.1.0",
+  "description": "Opt-in snapshot-based undo/redo history plugin for staet.",
+  "keywords": [
+    "history",
+    "redo",
+    "staet",
+    "state-management",
+    "undo"
+  ],
+  "license": "MIT",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack"
+  },
+  "dependencies": {
+    "@staet/core": "workspace:*"
+  }
+}

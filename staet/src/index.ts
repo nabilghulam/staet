@@ -6,6 +6,8 @@ export type {
   NestedStaetAccessors,
   StaetAccessor,
   StaetConfig,
+  StaetHistoryHandle,
+  StaetPersistHandle,
   StaetProviderProps,
   StaetStore,
   StaetStoreBase,

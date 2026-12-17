@@ -2,7 +2,12 @@ import { defineConfig } from "vite-plus";
 
 export default defineConfig({
   pack: {
-    entry: "./src/index.ts",
+    entry: {
+      index: "./src/index.ts",
+      watch: "./src/watch.ts",
+      derive: "./src/derive.ts",
+      family: "./src/family.ts",
+    },
     dts: {
       generator: "tsgo",
     },

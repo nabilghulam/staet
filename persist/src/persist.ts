@@ -1,4 +1,17 @@
-import { definePlugin, type PluginContext, type StorePlugin, type Unsubscribe } from "@staet/core";
+import {
+  definePlugin,
+  type PluginContext,
+  type StateListener,
+  type StorePlugin,
+  type Unsubscribe,
+} from "@staet/core";
+import { jsonCodec, type PersistCodec } from "./codec";
+import {
+  createCrossTabSync,
+  validateWithSchema,
+  type CrossTabSync,
+  type StandardSchemaV1,
+} from "./helpers";
 import { sanitizeHydrated } from "./sanitize";
 import { createLocalStorage, type StateStorage, type StorageSource } from "./storage";
 
@@ -23,11 +36,15 @@ interface PersistCommonOptions<T extends object> {
   onHydrated?: (state: T) => void;
   onError?: (error: unknown) => void;
   debounce?: number;
+  schema?: StandardSchemaV1<unknown, Partial<T>>;
+  clearOnError?: boolean;
 }
 
 export interface KeyValuePersistOptions<T extends object> extends PersistCommonOptions<T> {
   name: string;
   storage?: StorageSource;
+  codec?: PersistCodec;
+  crossTab?: boolean;
 }
 
 export interface TypedAdapterPersistOptions<T extends object> extends PersistCommonOptions<T> {
@@ -40,7 +57,7 @@ export interface ImperativePersistContext<T extends object> {
   get: () => T;
   set: PluginContext<T>["set"];
   hydrate: (partial: Partial<T>) => void;
-  subscribe: PluginContext<T>["subscribe"];
+  subscribe: (listener: StateListener<T>) => Unsubscribe;
 }
 
 export type ImperativePersistHandler<T extends object> = (
@@ -150,7 +167,9 @@ export function persist<T extends object>(
       }
 
       const isTypedAdapter = "get" in options && "set" in options;
+      const codec = isTypedAdapter ? jsonCodec : (options.codec ?? jsonCodec);
       let resolvedStorage: StateStorage | undefined;
+      let crossTabSync: CrossTabSync | undefined;
 
       const getStorage = async (): Promise<StateStorage> => {
         if (resolvedStorage) {
@@ -162,15 +181,40 @@ export function persist<T extends object>(
         return resolvedStorage;
       };
 
+      const clearStorage = async (): Promise<void> => {
+        try {
+          if (isTypedAdapter) {
+            await options.remove?.();
+          } else {
+            const storage = await getStorage();
+            await storage.removeItem(options.name);
+          }
+        } catch (error) {
+          options.onError?.(error);
+        }
+      };
+
       const applyHydratedPayload = async (rawPayload: unknown, storedVersion: number) => {
         const sanitized = sanitizeHydrated(rawPayload);
         const migrated =
           options.migrate && storedVersion !== version
             ? await options.migrate(sanitized, storedVersion)
             : (sanitized as Partial<T>);
+        let nextPartial = migrated;
+        if (options.schema) {
+          const checked = await validateWithSchema(options.schema, migrated);
+          if (!checked.ok) {
+            options.onError?.(checked.error);
+            if (options.clearOnError) {
+              await clearStorage();
+            }
+            return;
+          }
+          nextPartial = checked.value;
+        }
         suppressingWrite = true;
         try {
-          const merged = merge(migrated, ctx.core.getRawState());
+          const merged = merge(nextPartial, ctx.core.getRawState());
           ctx.core.setRaw(merged, "persist:hydrate");
         } finally {
           suppressingWrite = false;
@@ -190,7 +234,7 @@ export function persist<T extends object>(
             const raw = storage.getItem(options.name);
             const str = isThenable<string | null>(raw) ? await raw : raw;
             if (typeof str === "string") {
-              const parsed = JSON.parse(str) as { state?: unknown; version?: number };
+              const parsed = codec.deserialize(str) as { state?: unknown; version?: number };
               if (parsed && typeof parsed === "object" && "state" in parsed) {
                 await applyHydratedPayload(parsed.state, parsed.version ?? 0);
               }
@@ -217,7 +261,8 @@ export function persist<T extends object>(
               void Promise.resolve(res).catch((error) => options.onError?.(error));
             }
           } else {
-            const serialized = JSON.stringify({ state: nextSlice, version });
+            const serialized = codec.serialize({ state: nextSlice, version });
+            crossTabSync?.broadcast(serialized);
             if (resolvedStorage) {
               const res = resolvedStorage.setItem(options.name, serialized);
               if (isThenable(res)) {
@@ -251,22 +296,36 @@ export function persist<T extends object>(
         }
       });
 
+      if (!isTypedAdapter && options.crossTab) {
+        crossTabSync = createCrossTabSync(options.name, (raw) => {
+          try {
+            const parsed = codec.deserialize(raw) as { state?: unknown; version?: number };
+            if (parsed && typeof parsed === "object" && "state" in parsed) {
+              void applyHydratedPayload(parsed.state, parsed.version ?? 0);
+            }
+          } catch (error) {
+            options.onError?.(error);
+          }
+        });
+      }
+
       ctx.onDestroy(() => {
         if (debounceTimer !== undefined) {
           clearTimeout(debounceTimer);
         }
+        crossTabSync?.destroy();
         hydrationListeners.clear();
       });
 
       if (!options.skipHydration) {
-        if (!isTypedAdapter && typeof options.storage !== "function") {
+        if (!isTypedAdapter && !options.schema && typeof options.storage !== "function") {
           const syncStorage = options.storage ?? createLocalStorage();
           resolvedStorage = syncStorage;
           try {
             const raw = syncStorage.getItem(options.name);
             if (!isThenable(raw)) {
               if (typeof raw === "string") {
-                const parsed = JSON.parse(raw) as { state?: unknown; version?: number };
+                const parsed = codec.deserialize(raw) as { state?: unknown; version?: number };
                 if (
                   parsed &&
                   typeof parsed === "object" &&
@@ -293,19 +352,6 @@ export function persist<T extends object>(
           void rehydrate();
         }
       }
-
-      const clearStorage = async (): Promise<void> => {
-        try {
-          if (isTypedAdapter) {
-            await options.remove?.();
-          } else {
-            const storage = await getStorage();
-            await storage.removeItem(options.name);
-          }
-        } catch (error) {
-          options.onError?.(error);
-        }
-      };
 
       return {
         persist: {

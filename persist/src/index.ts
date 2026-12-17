@@ -1,3 +1,5 @@
+export { extendedCodec, jsonCodec, type PersistCodec } from "./codec";
+export type { StandardSchemaIssue, StandardSchemaV1 } from "./helpers";
 export {
   persist,
   type ImperativePersistContext,

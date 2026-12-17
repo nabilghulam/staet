@@ -7,6 +7,20 @@ export type EqualityFn<T> = (a: T, b: T) => boolean;
 export type StateListener<T> = (state: T, prevState: T) => void;
 export type Unsubscribe = () => void;
 
+export interface SubscribeOptions<Selected> {
+  equalityFn?: EqualityFn<Selected>;
+  fireImmediately?: boolean;
+}
+
+export interface StoreSubscribe<T> {
+  (listener: StateListener<T>, options?: { fireImmediately?: boolean }): Unsubscribe;
+  <Selected>(
+    selector: (state: T) => Selected,
+    listener: (value: Selected, prev: Selected) => void,
+    options?: SubscribeOptions<Selected>,
+  ): Unsubscribe;
+}
+
 export interface RefDescriptor<T> {
   readonly [REF_SYMBOL]: true;
   readonly initialValue: T;
@@ -38,7 +52,7 @@ export interface StoreCore<T extends object, Mutative extends boolean = true> {
   getInitialState: () => T;
   set: (updater: StateUpdater<T, Mutative>, actionName?: string) => void;
   setRaw: (nextState: T, actionName?: string, silent?: boolean) => void;
-  subscribe: (listener: StateListener<T>) => Unsubscribe;
+  subscribe: StoreSubscribe<T>;
   reset: () => void;
   destroy: () => void;
   batch: <R>(fn: () => R) => R;
@@ -57,7 +71,7 @@ export interface PluginContext<T extends object> {
   readonly core: StoreCore<T, boolean>;
   get: () => T;
   set: (updater: StateUpdater<T, boolean>, actionName?: string) => void;
-  subscribe: (listener: StateListener<T>) => Unsubscribe;
+  subscribe: StoreSubscribe<T>;
   onBeforeSet: (hook: BeforeSetHook<T>) => Unsubscribe;
   onAfterSet: (hook: AfterSetHook<T>) => Unsubscribe;
   onDestroy: (hook: () => void) => Unsubscribe;
@@ -72,6 +86,7 @@ export interface StoreConfig<T extends object = object> {
   id?: string;
   mutative?: boolean;
   plugins?: ReadonlyArray<StorePlugin<NoInfer<T>, any>>;
+  isolateSubstores?: boolean;
 }
 
 export interface CreatorContext<T extends object, Mutative extends boolean = true> {

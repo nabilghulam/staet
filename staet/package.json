@@ -21,6 +21,9 @@
   "sideEffects": false,
   "exports": {
     ".": "./dist/index.mjs",
+    "./derive": "./dist/derive.mjs",
+    "./family": "./dist/family.mjs",
+    "./watch": "./dist/watch.mjs",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -32,6 +35,7 @@
   "dependencies": {
     "@staet/core": "workspace:*",
     "@staet/mutative": "workspace:*",
+    "@staet/proxy": "workspace:*",
     "@staet/tracked": "workspace:*"
   },
   "devDependencies": {
