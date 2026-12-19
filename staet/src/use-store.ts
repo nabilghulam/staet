@@ -4,17 +4,18 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore }
 
 const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-interface SliceHookState<T, Base, Selected> {
-  hasCommitted: boolean;
-  lastSnapshot: Base | undefined;
-  committedAffected: AffectedMap;
-  proxyCache: ProxyCache;
-  hasPrev: boolean;
-  prevSelected: Selected | undefined;
-  serverHasPrev: boolean;
-  serverPrev: Selected | undefined;
-  serverInitial: T | undefined;
-}
+// [committed, lastSnap, affected, proxyCache, hasPrev, prevSel, sHasPrev, sPrev, sInit]
+type SliceState<T, Base, Selected> = [
+  boolean,
+  Base | undefined,
+  AffectedMap,
+  ProxyCache,
+  boolean,
+  Selected | undefined,
+  boolean,
+  Selected | undefined,
+  T | undefined,
+];
 
 function useStoreSlice<T extends object, Base, Selected>(
   core: StoreCore<T, boolean>,
@@ -23,85 +24,70 @@ function useStoreSlice<T extends object, Base, Selected>(
   selector?: (value: Base) => Selected,
   equalityFn: EqualityFn<Selected> = shallowEqual,
 ): Base | Selected {
-  const stateRef = useRef<SliceHookState<T, Base, Selected>>({
-    hasCommitted: false,
-    lastSnapshot: undefined,
-    committedAffected: new WeakMap(),
-    proxyCache: new WeakMap(),
-    hasPrev: false,
-    prevSelected: undefined,
-    serverHasPrev: false,
-    serverPrev: undefined,
-    serverInitial: undefined,
-  });
+  const ref = useRef<SliceState<T, Base, Selected>>([
+    false,
+    undefined,
+    new WeakMap(),
+    new WeakMap(),
+    false,
+    undefined,
+    false,
+    undefined,
+    undefined,
+  ]);
+  const st = ref.current;
 
-  const subscribe = useCallback(
-    (onStoreChange: () => void) => core.subscribe(onStoreChange),
-    [core],
-  );
+  const subscribe = useCallback((cb: () => void) => core.subscribe(cb), [core]);
 
   const getSnapshot = useCallback((): Base | Selected => {
     const base = readBase(core.get());
     if (selector) {
       const next = selector(base);
-      if (stateRef.current.hasPrev && equalityFn(stateRef.current.prevSelected as Selected, next)) {
-        return stateRef.current.prevSelected as Selected;
+      if (st[4] && equalityFn(st[5] as Selected, next)) {
+        return st[5] as Selected;
       }
-      stateRef.current.hasPrev = true;
-      stateRef.current.prevSelected = next;
+      st[4] = true;
+      st[5] = next;
       return next;
     }
-    if (
-      tracked &&
-      stateRef.current.hasCommitted &&
-      !isChanged(
-        stateRef.current.lastSnapshot,
-        base,
-        stateRef.current.committedAffected,
-        new WeakMap(),
-      )
-    ) {
-      return stateRef.current.lastSnapshot as Base;
+    if (tracked && st[0] && !isChanged(st[1], base, st[2], new WeakMap())) {
+      return st[1] as Base;
     }
     return base;
-  }, [core, readBase, tracked, selector, equalityFn]);
+  }, [core, readBase, tracked, selector, equalityFn, st]);
 
   const getServerSnapshot = useCallback((): Base | Selected => {
-    const initial = core.getInitialState();
-    const base = readBase(initial);
+    const init = core.getInitialState();
+    const base = readBase(init);
     if (!selector) {
       return base;
     }
-    if (stateRef.current.serverHasPrev && Object.is(stateRef.current.serverInitial, initial)) {
-      return stateRef.current.serverPrev as Selected;
+    if (st[6] && Object.is(st[8], init)) {
+      return st[7] as Selected;
     }
     const next = selector(base);
-    if (
-      stateRef.current.serverHasPrev &&
-      equalityFn(stateRef.current.serverPrev as Selected, next)
-    ) {
-      stateRef.current.serverInitial = initial;
-      return stateRef.current.serverPrev as Selected;
+    st[8] = init;
+    if (st[6] && equalityFn(st[7] as Selected, next)) {
+      return st[7] as Selected;
     }
-    stateRef.current.serverHasPrev = true;
-    stateRef.current.serverPrev = next;
-    stateRef.current.serverInitial = initial;
+    st[6] = true;
+    st[7] = next;
     return next;
-  }, [core, readBase, selector, equalityFn]);
+  }, [core, readBase, selector, equalityFn, st]);
 
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const renderAffected: AffectedMap = new WeakMap();
 
   useIsomorphicLayoutEffect(() => {
     if (!selector && tracked) {
-      stateRef.current.hasCommitted = true;
-      stateRef.current.lastSnapshot = snapshot as Base;
-      stateRef.current.committedAffected = renderAffected;
+      st[0] = true;
+      st[1] = snapshot as Base;
+      st[2] = renderAffected;
     }
   });
 
   if (!selector && tracked) {
-    return createProxy(snapshot as Base, renderAffected, stateRef.current.proxyCache);
+    return createProxy(snapshot as Base, renderAffected, st[3]);
   }
   return snapshot;
 }

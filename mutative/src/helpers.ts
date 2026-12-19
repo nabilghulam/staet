@@ -48,165 +48,155 @@ export function isRawReturn(value: unknown): value is RawReturnBox<unknown> {
   return typeof value === "object" && value !== null && RAW_RETURN in value;
 }
 
-export function latest(state: DraftState): unknown {
-  return state.modified ? state.copy : state.base;
+export function latest(s: DraftState): unknown {
+  return s.m ? s.c : s.b;
 }
 
-export function shallowCopy(state: DraftState): unknown {
-  const { base, type } = state;
-  if (type === DRAFT_ARRAY) {
-    return (base as Array<unknown>).slice();
+export function shallowCopy(s: DraftState): unknown {
+  const { b, t } = s;
+  if (t === DRAFT_ARRAY) {
+    return (b as Array<unknown>).slice();
   }
-  if (type === DRAFT_OBJECT) {
-    const proto = Object.getPrototypeOf(base) as object | null;
-    const copy = proto === null ? Object.create(null) : {};
-    return Object.assign(copy, base);
+  if (t === DRAFT_OBJECT) {
+    const copy = Object.getPrototypeOf(b) === null ? Object.create(null) : {};
+    return Object.assign(copy, b);
   }
-  if (type === DRAFT_MAP) {
-    return new Map(base as Map<unknown, unknown>);
-  }
-  return new Set(base as Set<unknown>);
+  return t === DRAFT_MAP ? new Map(b as Map<unknown, unknown>) : new Set(b as Set<unknown>);
 }
 
-export function markChanged(state: DraftState): void {
-  if (!state.modified) {
-    state.modified = true;
-    state.copy = shallowCopy(state);
-    if (state.parent) {
-      markChanged(state.parent);
+export function markChanged(s: DraftState): void {
+  if (!s.m) {
+    s.m = true;
+    s.c = shallowCopy(s);
+    if (s.p) {
+      markChanged(s.p);
     }
   }
 }
 
-export function trackAssigned(state: DraftState, key: unknown, value: unknown): void {
-  const valueDraft = getDraftState(value);
-  if (valueDraft) {
-    state.drafts ??= new Map();
-    state.drafts.set(key, valueDraft);
-    state.assigned?.delete(key);
+export function trackAssigned(s: DraftState, k: unknown, v: unknown): void {
+  const vd = getDraftState(v);
+  if (vd) {
+    (s.d ??= new Map()).set(k, vd);
+    s.a?.delete(k);
     return;
   }
-  state.drafts?.delete(key);
-  if (typeof value === "object" && value !== null) {
-    state.assigned ??= new Set();
-    state.assigned.add(key);
+  s.d?.delete(k);
+  if (typeof v === "object" && v !== null) {
+    (s.a ??= new Set()).add(k);
   } else {
-    state.assigned?.delete(key);
+    s.a?.delete(k);
   }
 }
+
 export function createMapSetTraps(
   createChild: (value: unknown, parent: DraftState) => unknown,
 ): ProxyHandler<DraftState> {
   return {
-    get(state, prop) {
+    get(s, prop) {
       if (prop === DRAFT_STATE) {
-        return state;
+        return s;
       }
-      const target = latest(state) as Map<unknown, unknown> | Set<unknown>;
+      const target = latest(s) as Map<unknown, unknown> | Set<unknown>;
       if (prop === "size") {
         return target.size;
       }
-      if (state.type === DRAFT_MAP) {
-        return getMapMethod(state, prop, createChild);
-      }
-      return getSetMethod(state, prop);
+      return s.t === DRAFT_MAP ? getMapMethod(s, prop, createChild) : getSetMethod(s, prop);
     },
   };
 }
 
 function getMapMethod(
-  state: DraftState,
+  s: DraftState,
   prop: PropertyKey,
   createChild: (value: unknown, parent: DraftState) => unknown,
 ): unknown {
-  const map = latest(state) as Map<unknown, unknown>;
+  const map = latest(s) as Map<unknown, unknown>;
   if (prop === "get") {
-    return (key: unknown) => {
-      const existing = state.drafts?.get(key);
-      if (existing) {
-        return existing.proxy;
+    return (k: unknown) => {
+      const ex = s.d?.get(k);
+      if (ex) {
+        return ex.x;
       }
-      const value = map.get(key);
-      if (getDraftState(value) || getDraftType(value) === -1) {
-        return value;
+      const v = map.get(k);
+      if (getDraftState(v) || getDraftType(v) === -1) {
+        return v;
       }
-      const child = createChild(value, state);
-      const childState = getDraftState(child);
-      if (childState) {
-        state.drafts ??= new Map();
-        state.drafts.set(key, childState);
+      const child = createChild(v, s);
+      const cs = getDraftState(child);
+      if (cs) {
+        (s.d ??= new Map()).set(k, cs);
       }
       return child;
     };
   }
   if (prop === "set") {
-    return (key: unknown, value: unknown) => {
-      const currentMap = latest(state) as Map<unknown, unknown>;
-      if (!currentMap.has(key) || !Object.is(currentMap.get(key), value)) {
-        markChanged(state);
-        trackAssigned(state, key, value);
-        (state.copy as Map<unknown, unknown>).set(key, value);
+    return (k: unknown, v: unknown) => {
+      const cm = latest(s) as Map<unknown, unknown>;
+      if (!cm.has(k) || !Object.is(cm.get(k), v)) {
+        markChanged(s);
+        trackAssigned(s, k, v);
+        (s.c as Map<unknown, unknown>).set(k, v);
       }
-      return state.proxy;
+      return s.x;
     };
   }
   if (prop === "delete") {
-    return (key: unknown) => {
-      if (!(latest(state) as Map<unknown, unknown>).has(key)) {
+    return (k: unknown) => {
+      if (!(latest(s) as Map<unknown, unknown>).has(k)) {
         return false;
       }
-      markChanged(state);
-      state.drafts?.delete(key);
-      state.assigned?.delete(key);
-      return (state.copy as Map<unknown, unknown>).delete(key);
+      markChanged(s);
+      s.d?.delete(k);
+      s.a?.delete(k);
+      return (s.c as Map<unknown, unknown>).delete(k);
     };
   }
   if (prop === "clear") {
     return () => {
-      if ((latest(state) as Map<unknown, unknown>).size > 0) {
-        markChanged(state);
-        state.drafts?.clear();
-        state.assigned?.clear();
-        (state.copy as Map<unknown, unknown>).clear();
+      if ((latest(s) as Map<unknown, unknown>).size > 0) {
+        markChanged(s);
+        s.d?.clear();
+        s.a?.clear();
+        (s.c as Map<unknown, unknown>).clear();
       }
     };
   }
-  const value = Reflect.get(map, prop, map) as unknown;
-  return typeof value === "function" ? value.bind(map) : value;
+  const v = Reflect.get(map, prop, map) as unknown;
+  return typeof v === "function" ? v.bind(map) : v;
 }
 
-function getSetMethod(state: DraftState, prop: PropertyKey): unknown {
-  const set = latest(state) as Set<unknown>;
+function getSetMethod(s: DraftState, prop: PropertyKey): unknown {
+  const set = latest(s) as Set<unknown>;
   if (prop === "add") {
-    return (value: unknown) => {
-      if (!(latest(state) as Set<unknown>).has(value)) {
-        markChanged(state);
-        if (typeof value === "object" && value !== null) {
-          state.assigned ??= new Set();
-          state.assigned.add(value);
+    return (v: unknown) => {
+      if (!(latest(s) as Set<unknown>).has(v)) {
+        markChanged(s);
+        if (typeof v === "object" && v !== null) {
+          (s.a ??= new Set()).add(v);
         }
-        (state.copy as Set<unknown>).add(value);
+        (s.c as Set<unknown>).add(v);
       }
-      return state.proxy;
+      return s.x;
     };
   }
   if (prop === "delete") {
-    return (value: unknown) => {
-      if (!(latest(state) as Set<unknown>).has(value)) {
+    return (v: unknown) => {
+      if (!(latest(s) as Set<unknown>).has(v)) {
         return false;
       }
-      markChanged(state);
-      return (state.copy as Set<unknown>).delete(value);
+      markChanged(s);
+      return (s.c as Set<unknown>).delete(v);
     };
   }
   if (prop === "clear") {
     return () => {
-      if ((latest(state) as Set<unknown>).size > 0) {
-        markChanged(state);
-        (state.copy as Set<unknown>).clear();
+      if ((latest(s) as Set<unknown>).size > 0) {
+        markChanged(s);
+        (s.c as Set<unknown>).clear();
       }
     };
   }
-  const value = Reflect.get(set, prop, set) as unknown;
-  return typeof value === "function" ? value.bind(set) : value;
+  const v = Reflect.get(set, prop, set) as unknown;
+  return typeof v === "function" ? v.bind(set) : v;
 }

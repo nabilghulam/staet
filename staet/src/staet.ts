@@ -19,88 +19,71 @@ export function staet<T extends object>(
   const tracked = config?.tracked ?? true;
   const useProviderContext = config?.provider ?? false;
   const StoreContext = createContext<StaetStore<T, true> | null>(null);
-  const computedDefs: Array<{ selector: (state: T) => object; keys: Array<string> }> = [];
-  const effectFactories: Array<(store: StaetStore<T, true>) => object> = [];
+  const compDefs: Array<[(state: T) => object, Array<string>]> = [];
+  const effDefs: Array<(store: StaetStore<T, true>) => object> = [];
 
-  const getActiveCore = (fallback: StoreCore<T, true>): StoreCore<T, boolean> => {
-    const scoped = useContext(StoreContext);
-    return (useProviderContext && scoped
-      ? scoped[SUBSTORE_SYMBOL].core
-      : fallback) as unknown as StoreCore<T, boolean>;
+  const getActiveCore = (fb: StoreCore<T, true>): StoreCore<T, boolean> => {
+    const sc = useContext(StoreContext);
+    return (useProviderContext && sc ? sc[SUBSTORE_SYMBOL].core : fb) as unknown as StoreCore<
+      T,
+      boolean
+    >;
   };
 
-  const makeAccessorHooks = (resolve: (core: StoreCore<T, true>) => StoreCore<T, boolean>) => ({
+  const makeHooks = (resolve: (c: StoreCore<T, true>) => StoreCore<T, boolean>) => ({
     use: (
-      core: StoreCore<Record<string, unknown>, boolean>,
-      path: ReadonlyArray<string>,
-      selector?: (value: unknown) => unknown,
-      equalityFn?: EqualityFn<unknown>,
+      c: StoreCore<Record<string, unknown>, boolean>,
+      p: ReadonlyArray<string>,
+      sel?: (v: unknown) => unknown,
+      eq?: EqualityFn<unknown>,
     ) =>
       useStorePath(
-        resolve(core as unknown as StoreCore<T, true>) as unknown as StoreCore<
+        resolve(c as unknown as StoreCore<T, true>) as unknown as StoreCore<
           Record<string, unknown>,
           boolean
         >,
-        path,
+        p,
         tracked,
-        selector,
-        equalityFn,
+        sel,
+        eq,
       ),
+    computed:
+      (
+        getCore: () => StoreCore<Record<string, unknown>, boolean>,
+        read: (
+          c: StoreCore<Record<string, unknown>, boolean>,
+          s: Record<string, unknown>,
+        ) => Record<string, unknown>,
+        k: string,
+      ) =>
+      () => {
+        const c = resolve(getCore() as unknown as StoreCore<T, true>) as unknown as StoreCore<
+          Record<string, unknown>,
+          boolean
+        >;
+        return useStoreSelected(c, (s) => read(c, s)[k]);
+      },
   });
 
-  function makeReactStore(
-    vanillaInstance: VanillaStore<T, true>,
-    resolveCore: () => StoreCore<T, boolean>,
+  function wrap(
+    v: VanillaStore<T, true>,
+    resolve: () => StoreCore<T, boolean>,
     isRoot: boolean,
   ): StaetStore<T, true> {
-    const core = vanillaInstance[SUBSTORE_SYMBOL].core as unknown as StoreCore<T, boolean>;
-    let effectsObj: Record<string, unknown> | undefined;
-    const computed = new Map<string, Record<string, unknown>>();
-
-    const attachComputed = (selector: (state: T) => object, keys: Array<string>) => {
-      const cache = new WeakMap<object, { s: T; r: Record<string, unknown> }>();
-      const memo = (c: StoreCore<T, boolean>, s: T) => {
-        const hit = cache.get(c);
-        if (hit && Object.is(hit.s, s)) {
-          return hit.r;
-        }
-        const r = selector(s) as Record<string, unknown>;
-        cache.set(c, { s, r });
-        return r;
-      };
-      for (const key of keys) {
-        computed.set(key, {
-          get: () => memo(core, core.get())[key],
-          subscribe: (listener: (v: unknown, p: unknown) => void) => {
-            let prev = memo(core, core.get())[key];
-            return core.subscribe((nextState) => {
-              const next = memo(core, nextState)[key];
-              if (!Object.is(prev, next)) {
-                const old = prev;
-                prev = next;
-                listener(next, old);
-              }
-            });
-          },
-          use: () => {
-            const c = resolveCore();
-            return useStoreSelected(c, (s) => memo(c, s)[key]);
-          },
-        });
-      }
-    };
+    const core = v[SUBSTORE_SYMBOL].core as unknown as StoreCore<T, boolean>;
+    let eff: Record<string, unknown> | undefined;
 
     if (!isRoot) {
-      for (const def of computedDefs) {
-        attachComputed(def.selector, def.keys);
+      for (const [s, k] of compDefs) {
+        (v.computed as (sel: (state: T) => object, keys?: Array<string>) => unknown)(s, k);
       }
     }
 
-    const proxy = new Proxy(vanillaInstance as unknown as Record<PropertyKey, unknown>, {
+    const proxy = new Proxy(v as unknown as Record<PropertyKey, unknown>, {
       get(target, prop, receiver) {
         if (prop === "use") {
-          return (selector?: (state: T) => unknown, equalityFn?: EqualityFn<unknown>) =>
-            useStoreRoot(resolveCore(), tracked, selector, equalityFn);
+          return (sel?: (s: T) => unknown, eq?: EqualityFn<unknown>) =>
+            useStoreRoot(resolve(), tracked, sel, eq);
         }
         if (prop === "useStore") {
           return () => (isRoot && useProviderContext ? (useContext(StoreContext) ?? proxy) : proxy);
@@ -111,79 +94,73 @@ export function staet<T extends object>(
         if (prop === "Context") {
           return StoreContext;
         }
-        if (typeof prop === "string" && computed.has(prop)) {
-          return computed.get(prop);
-        }
         if (prop === "computed") {
-          return <C extends object>(selector: (state: T) => C) => {
-            const keys = Object.keys(selector(core.get()));
+          return <C extends object>(sel: (state: T) => C) => {
+            const keys = Object.keys(sel(core.get()));
             if (isRoot) {
-              computedDefs.push({ selector, keys });
+              compDefs.push([sel, keys]);
             }
-            attachComputed(selector, keys);
+            (v.computed as (s: (state: T) => C, k?: Array<string>) => unknown)(sel, keys);
             return proxy;
           };
         }
         if (prop === "effects") {
-          if (effectsObj !== undefined) {
-            return effectsObj;
-          }
-          return <E extends object>(factory: (store: StaetStore<T, true>) => E) => {
-            if (isRoot) {
-              effectFactories.push(factory as (store: StaetStore<T, true>) => object);
-            }
-            effectsObj = factory(proxy as unknown as StaetStore<T, true>) as Record<
-              string,
-              unknown
-            >;
-            vanillaInstance.effects(() => effectsObj as E);
-            return proxy;
-          };
+          return (
+            eff ??
+            (<E extends object>(fn: (s: StaetStore<T, true>) => E) => {
+              if (isRoot) {
+                effDefs.push(fn as (s: StaetStore<T, true>) => object);
+              }
+              eff = fn(proxy as unknown as StaetStore<T, true>) as Record<string, unknown>;
+              v.effects(() => eff as E);
+              return proxy;
+            })
+          );
         }
         return Reflect.get(target, prop, receiver);
       },
     });
 
     if (!isRoot) {
-      for (const factory of effectFactories) {
-        effectsObj = factory(proxy as unknown as StaetStore<T, true>) as Record<string, unknown>;
-        vanillaInstance.effects(() => effectsObj as object);
+      for (const fn of effDefs) {
+        eff = fn(proxy as unknown as StaetStore<T, true>) as Record<string, unknown>;
+        v.effects(() => eff as object);
       }
     }
 
     return proxy as unknown as StaetStore<T, true>;
   }
 
-  const vanilla = createStore(creator, config, makeAccessorHooks(getActiveCore));
-  const rootCore = vanilla[SUBSTORE_SYMBOL].core as unknown as StoreCore<T, true>;
-  const reactStore = makeReactStore(vanilla, () => getActiveCore(rootCore), true);
+  const rootV = createStore(creator, config, makeHooks(getActiveCore));
+  const rootCore = rootV[SUBSTORE_SYMBOL].core as unknown as StoreCore<T, true>;
+  const root = wrap(rootV, () => getActiveCore(rootCore), true);
 
   function Provider(props: StaetProviderProps<T>) {
-    const [scopedStore] = useState(() => {
-      const scopedVanilla = createStore(
+    const [scoped] = useState(() => {
+      const sv = createStore(
         creator,
         { ...config, scopeKey: props.scopeKey, isolateSubstores: true },
-        makeAccessorHooks((c) => c as unknown as StoreCore<T, boolean>),
+        makeHooks((c) => c as unknown as StoreCore<T, boolean>),
       );
-      const core = scopedVanilla[SUBSTORE_SYMBOL].core as unknown as StoreCore<T, boolean>;
+      const sc = sv[SUBSTORE_SYMBOL].core as unknown as StoreCore<T, boolean>;
       if (props.initialValue) {
-        core.set(props.initialValue as never, "provider:init");
+        sc.set(props.initialValue as never, "provider:init");
       }
-      return makeReactStore(scopedVanilla, () => core, false);
+      return wrap(sv, () => sc, false);
     });
 
     useEffect(() => {
       if (props.value) {
-        scopedStore.set(props.value as never, "provider:value");
+        scoped.set(props.value as never, "provider:value");
       }
-    }, [props.value, scopedStore]);
+    }, [props.value, scoped]);
 
-    useEffect(() => scopedStore.mount(), [scopedStore]);
+    useEffect(() => scoped.mount(), [scoped]);
 
-    return createElement(StoreContext.Provider, { value: scopedStore }, props.children);
+    return createElement(StoreContext.Provider, { value: scoped }, props.children);
   }
 
-  return reactStore;
+  return root;
 }
 
 staet.ref = ref;

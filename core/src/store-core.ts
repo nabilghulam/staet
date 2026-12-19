@@ -1,5 +1,5 @@
 import { create as mutativeCreate, isRawReturn, type RawReturnBox } from "@staet/mutative";
-import { getUntracked } from "@staet/proxy";
+import { unwrap } from "./accessors";
 import { batch, isBatching, scheduleFlush } from "./batch";
 import type {
   AfterSetHook,
@@ -15,26 +15,18 @@ import type {
 
 let nextStoreId = 0;
 
-function unwrapFast<T>(value: T): T {
-  if (typeof value !== "object" || value === null) {
-    return value;
-  }
-  const untracked = getUntracked(value);
-  return untracked ?? value;
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  if (typeof v !== "object" || !v || Array.isArray(v)) {
     return false;
   }
-  const proto = Object.getPrototypeOf(value) as unknown;
-  return proto === Object.prototype || proto === null;
+  const p = Object.getPrototypeOf(v) as unknown;
+  return p === Object.prototype || p === null;
 }
 
-function addHook<H>(setRef: Set<H>, hook: H) {
-  setRef.add(hook);
+function addHook<H>(s: Set<H>, h: H): Unsubscribe {
+  s.add(h);
   return () => {
-    setRef.delete(hook);
+    s.delete(h);
   };
 }
 
@@ -91,41 +83,36 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
   };
 
   const commit = (candidate: T, actionName?: string, silent = false): void => {
-    const prevState = state;
-    let nextState = candidate;
-    if (beforeHooks.size > 0) {
-      for (const hook of beforeHooks) {
-        const transformed = hook(nextState, prevState, actionName);
-        if (transformed !== undefined) {
-          nextState = transformed;
-        }
+    const prev = state;
+    let next = candidate;
+    for (const h of beforeHooks) {
+      const t = h(next, prev, actionName);
+      if (t !== undefined) {
+        next = t;
       }
     }
-    if (Object.is(nextState, prevState)) {
+    if (Object.is(next, prev)) {
       return;
     }
-    state = nextState;
-    cachedViewSource = undefined;
-    cachedView = undefined;
-
-    if (!silent) {
-      if (afterHooks.size > 0) {
-        for (const hook of afterHooks) {
-          hook(nextState, prevState, actionName);
+    state = next;
+    cachedViewSource = cachedView = undefined;
+    if (silent) {
+      return;
+    }
+    for (const h of afterHooks) {
+      h(next, prev, actionName);
+    }
+    if (listeners.size) {
+      if (isBatching()) {
+        if (!hasBatchPrev) {
+          hasBatchPrev = true;
+          batchPrevState = prev;
         }
-      }
-      if (listeners.size > 0) {
-        if (isBatching()) {
-          if (!hasBatchPrev) {
-            hasBatchPrev = true;
-            batchPrevState = prevState;
-          }
-          scheduleFlush(flushListeners);
-        } else {
-          const current = getView();
-          for (const listener of listeners) {
-            listener(current, prevState);
-          }
+        scheduleFlush(flushListeners);
+      } else {
+        const cur = getView();
+        for (const l of listeners) {
+          l(cur, prev);
         }
       }
     }
@@ -145,12 +132,9 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
           if (isRawReturn(result)) {
             return result as RawReturnBox<T>;
           }
-          const clean = unwrapFast(result);
+          const clean = unwrap(result);
           if (isPlainRecord(clean)) {
-            const nextDraft = draft as Record<string, unknown>;
-            for (const key of Object.keys(clean)) {
-              nextDraft[key] = clean[key];
-            }
+            Object.assign(draft as Record<string, unknown>, clean);
             return;
           }
           return clean as T;
@@ -160,24 +144,17 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
         if (result === undefined || Object.is(result, prevState)) {
           return;
         }
-        const clean = unwrapFast(result);
+        const clean = unwrap(result);
         nextState = isPlainRecord(clean) ? ({ ...prevState, ...clean } as T) : (clean as T);
       }
     } else {
-      const partial = unwrapFast(updater);
+      const partial = unwrap(updater);
       if (!isPlainRecord(partial)) {
         return;
       }
-      let changed = false;
-      const prevRecord = prevState as Record<string, unknown>;
-      const partialRecord = partial as Record<string, unknown>;
-      for (const key of Object.keys(partialRecord)) {
-        if (!Object.is(prevRecord[key], partialRecord[key])) {
-          changed = true;
-          break;
-        }
-      }
-      if (!changed) {
+      const prevRec = prevState as Record<string, unknown>;
+      const partRec = partial as Record<string, unknown>;
+      if (!Object.keys(partRec).some((k) => !Object.is(prevRec[k], partRec[k]))) {
         return;
       }
       nextState = { ...prevState, ...partial };
@@ -219,26 +196,26 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
   const unmount = (): void => {
     if (mounted) {
       mounted = false;
-      for (const cleanup of mountCleanups) {
-        cleanup();
+      for (const c of mountCleanups) {
+        c();
       }
       mountCleanups.clear();
     }
   };
 
   const runMount = (setup: () => void | Unsubscribe): void | Unsubscribe => {
-    const cleanup = setup();
-    if (typeof cleanup === "function") {
-      mountCleanups.add(cleanup);
+    const c = setup();
+    if (typeof c === "function") {
+      mountCleanups.add(c);
     }
-    return cleanup;
+    return c;
   };
 
   const mount = (): Unsubscribe => {
     if (!mounted) {
       mounted = true;
-      for (const setup of mountHooks) {
-        runMount(setup);
+      for (const s of mountHooks) {
+        runMount(s);
       }
     }
     return unmount;
@@ -246,11 +223,11 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
 
   const onMount = (setup: () => void | Unsubscribe): Unsubscribe => {
     mountHooks.add(setup);
-    const cleanup = mounted ? runMount(setup) : undefined;
+    const c = mounted ? runMount(setup) : undefined;
     return () => {
       mountHooks.delete(setup);
-      if (cleanup) {
-        mountCleanups.delete(cleanup);
+      if (c) {
+        mountCleanups.delete(c);
       }
     };
   };
@@ -262,31 +239,28 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
     getRawState: () => state,
     getInitialState: () => initialState,
     set,
-    setRaw: (nextState, actionName, silent) => commit(nextState, actionName, silent),
+    setRaw: commit,
     subscribe,
     reset: () => commit(initialState, "reset"),
     mount,
     destroy: () => {
       unmount();
-      for (const hook of destroyHooks) {
-        hook();
+      for (const h of destroyHooks) {
+        h();
       }
-      destroyHooks.clear();
-      mountHooks.clear();
-      beforeHooks.clear();
-      afterHooks.clear();
-      listeners.clear();
+      for (const s of [destroyHooks, mountHooks, beforeHooks, afterHooks, listeners]) {
+        s.clear();
+      }
     },
     batch,
-    onBeforeSet: (hook) => addHook(beforeHooks, hook),
-    onAfterSet: (hook) => addHook(afterHooks, hook),
+    onBeforeSet: (h) => addHook(beforeHooks, h),
+    onAfterSet: (h) => addHook(afterHooks, h),
     onMount,
-    onDestroy: (hook) => addHook(destroyHooks, hook),
-    getRef: <V>(key: PropertyKey) => refs.get(key) as SidecarRef<V> | undefined,
-    setRef: <V>(key: PropertyKey, refBox: SidecarRef<V>) => {
-      refs.set(key, refBox as SidecarRef<unknown>);
-      cachedViewSource = undefined;
-      cachedView = undefined;
+    onDestroy: (h) => addHook(destroyHooks, h),
+    getRef: <V>(k: PropertyKey) => refs.get(k) as SidecarRef<V> | undefined,
+    setRef: <V>(k: PropertyKey, b: SidecarRef<V>) => {
+      refs.set(k, b as SidecarRef<unknown>);
+      cachedViewSource = cachedView = undefined;
     },
   };
 

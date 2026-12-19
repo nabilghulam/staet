@@ -18,16 +18,16 @@ export interface RawReturnBox<T> {
 }
 
 export interface DraftState {
-  type: DraftType;
-  base: unknown;
-  copy: unknown;
-  parent: DraftState | undefined;
-  modified: boolean;
-  finalized: boolean;
-  drafts: Map<unknown, DraftState> | undefined;
-  assigned: Set<unknown> | undefined;
-  proxy: unknown;
-  revoke: () => void;
+  t: DraftType;
+  b: unknown;
+  c: unknown;
+  p: DraftState | undefined;
+  m: boolean;
+  f: boolean;
+  d: Map<unknown, DraftState> | undefined;
+  a: Set<unknown> | undefined;
+  x: unknown;
+  r: () => void;
 }
 
 type Primitive = string | number | boolean | bigint | symbol | null | undefined;

@@ -2,26 +2,18 @@ export function shallowEqual<T>(a: T, b: T): boolean {
   if (Object.is(a, b)) {
     return true;
   }
-  if (typeof a !== "object" || a === null || typeof b !== "object" || b === null) {
+  if (typeof a !== "object" || !a || typeof b !== "object" || !b) {
     return false;
   }
   if (Array.isArray(a) && Array.isArray(b)) {
-    if (a.length !== b.length) {
-      return false;
-    }
-    for (let i = 0; i < a.length; i += 1) {
-      if (!Object.is(a[i], b[i])) {
-        return false;
-      }
-    }
-    return true;
+    return a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
   }
   if (a instanceof Map && b instanceof Map) {
     if (a.size !== b.size) {
       return false;
     }
-    for (const [key, value] of a) {
-      if (!b.has(key) || !Object.is(b.get(key), value)) {
+    for (const [k, v] of a) {
+      if (!b.has(k) || !Object.is(b.get(k), v)) {
         return false;
       }
     }
@@ -31,25 +23,18 @@ export function shallowEqual<T>(a: T, b: T): boolean {
     if (a.size !== b.size) {
       return false;
     }
-    for (const value of a) {
-      if (!b.has(value)) {
+    for (const v of a) {
+      if (!b.has(v)) {
         return false;
       }
     }
     return true;
   }
-  const keysA = Object.keys(a);
-  const keysB = Object.keys(b);
-  if (keysA.length !== keysB.length) {
+  const ka = Object.keys(a);
+  if (ka.length !== Object.keys(b).length) {
     return false;
   }
-  const recA = a as Record<string, unknown>;
-  const recB = b as Record<string, unknown>;
-  for (let i = 0; i < keysA.length; i += 1) {
-    const key = keysA[i] as string;
-    if (!Object.hasOwn(recB, key) || !Object.is(recA[key], recB[key])) {
-      return false;
-    }
-  }
-  return true;
+  const ra = a as Record<string, unknown>;
+  const rb = b as Record<string, unknown>;
+  return ka.every((k) => Object.hasOwn(rb, k) && Object.is(ra[k], rb[k]));
 }

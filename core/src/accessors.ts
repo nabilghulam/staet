@@ -33,7 +33,7 @@ function writePathImmutable(
   return { ...root, [key]: nextChild };
 }
 
-function unwrap<T>(value: T): T {
+export function unwrap<T>(value: T): T {
   return typeof value === "object" && value !== null ? (getUntracked(value) ?? value) : value;
 }
 
@@ -47,50 +47,35 @@ export function setPathValue<T extends object, Mutative extends boolean>(
     if (core.mutative) {
       core.set(
         ((draft: Record<string, unknown>) => {
-          let parent: Record<string, unknown> = draft;
+          let p = draft;
           for (let i = 0; i < path.length - 1; i += 1) {
-            const next = parent[path[i] as string];
-            if (typeof next !== "object" || next === null) {
+            const n = p[path[i] as string];
+            if (typeof n !== "object" || !n) {
               return;
             }
-            parent = next as Record<string, unknown>;
+            p = n as Record<string, unknown>;
           }
-          const leafKey = path.at(-1) as string;
-          const currentLeaf = parent[leafKey];
-          const result = (updater as (v: unknown) => unknown)(currentLeaf);
-          if (result !== undefined && result !== currentLeaf) {
-            parent[leafKey] = unwrap(result);
+          const k = path.at(-1) as string;
+          const cur = p[k];
+          const res = (updater as (v: unknown) => unknown)(cur);
+          if (res !== undefined && res !== cur) {
+            p[k] = unwrap(res);
           }
         }) as never,
         actionName,
       );
       return;
     }
-
-    const currentLeaf = readPath(core.getRawState(), path);
-    const nextLeaf = (updater as (v: unknown) => unknown)(currentLeaf);
-    if (!Object.is(nextLeaf, currentLeaf)) {
-      core.setRaw(
-        writePathImmutable(
-          core.getRawState() as Record<string, unknown>,
-          path,
-          unwrap(nextLeaf),
-        ) as T,
-        actionName,
-      );
+    const raw = core.getRawState() as Record<string, unknown>;
+    const cur = readPath(raw, path);
+    const next = (updater as (v: unknown) => unknown)(cur);
+    if (!Object.is(next, cur)) {
+      core.setRaw(writePathImmutable(raw, path, unwrap(next)) as T, actionName);
     }
     return;
   }
-
   const raw = core.getRawState() as Record<string, unknown>;
   const clean = unwrap(updater);
-  if (path.length === 1) {
-    const key = path[0] as string;
-    if (!Object.is(raw[key], clean)) {
-      core.setRaw({ ...raw, [key]: clean } as T, actionName);
-    }
-    return;
-  }
   if (!Object.is(readPath(raw, path), clean)) {
     core.setRaw(writePathImmutable(raw, path, clean) as T, actionName);
   }
@@ -103,6 +88,14 @@ export interface AccessorHooks {
     selector?: (value: unknown) => unknown,
     equalityFn?: (a: unknown, b: unknown) => boolean,
   ) => unknown;
+  computed?: (
+    getCore: () => StoreCore<Record<string, unknown>, boolean>,
+    read: (
+      c: StoreCore<Record<string, unknown>, boolean>,
+      s: Record<string, unknown>,
+    ) => Record<string, unknown>,
+    key: string,
+  ) => () => unknown;
 }
 
 export function createAccessorNode(

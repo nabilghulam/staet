@@ -62,28 +62,17 @@ export function createStore<T extends object>(
   const coreHolder: { current?: StoreCore<T, true> } = {};
   const pendingMounts = new Set<() => void | Unsubscribe>();
   const pendingDestroys = new Set<() => void>();
-  const registerHook = <H extends () => unknown>(
-    pending: Set<H>,
-    bind: (core: StoreCore<T, true>, hook: H) => Unsubscribe,
-    hook: H,
-  ): Unsubscribe => {
-    if (coreHolder.current) {
-      return bind(coreHolder.current, hook);
-    }
-    pending.add(hook);
-    return () => {
-      pending.delete(hook);
-    };
-  };
+  const reg = <H extends () => unknown>(
+    p: Set<H>,
+    b: (c: StoreCore<T, true>, h: H) => Unsubscribe,
+    h: H,
+  ): Unsubscribe => (coreHolder.current ? b(coreHolder.current, h) : (p.add(h), () => p.delete(h)));
   const ctx = {
-    set: (updater: Parameters<StoreCore<T, true>["set"]>[0], actionName?: string) => {
-      coreHolder.current?.set(updater, actionName);
-    },
-    get: (): T => (coreHolder.current ? coreHolder.current.get() : ({} as T)),
+    set: (u: Parameters<StoreCore<T, true>["set"]>[0], a?: string) => coreHolder.current?.set(u, a),
+    get: (): T => coreHolder.current?.get() ?? ({} as T),
     ref,
-    onMount: (hook: () => void | Unsubscribe) =>
-      registerHook(pendingMounts, (c, h) => c.onMount(h), hook),
-    onDestroy: (hook: () => void) => registerHook(pendingDestroys, (c, h) => c.onDestroy(h), hook),
+    onMount: (h: () => void | Unsubscribe) => reg(pendingMounts, (c, f) => c.onMount(f), h),
+    onDestroy: (h: () => void) => reg(pendingDestroys, (c, f) => c.onDestroy(f), h),
   };
 
   const rawInitial = creator(ctx);
@@ -132,49 +121,36 @@ export function createStore<T extends object>(
   }
 
   // Wire bidirectional Substore sync without Proxy wrapping
-  for (const [key, childDesc] of substores) {
+  for (const [k, cd] of substores) {
     let syncing = false;
-    const unsubChild = childDesc.core.subscribe((childNext) => {
-      if (syncing) {
-        return;
-      }
-      syncing = true;
-      try {
-        const parentRecord = core.getRawState() as Record<string, unknown>;
-        if (!Object.is(parentRecord[key], childNext)) {
-          core.setRaw({ ...parentRecord, [key]: childNext } as T, `substore:${key}`);
-        }
-      } finally {
-        syncing = false;
-      }
-    });
-    const unsubParent = core.subscribe((parentNext) => {
-      if (syncing) {
-        return;
-      }
-      const nextSlice = (parentNext as Record<string, unknown>)[key];
-      if (
-        typeof nextSlice === "object" &&
-        nextSlice !== null &&
-        !Object.is(childDesc.core.getRawState(), nextSlice)
-      ) {
+    const guard = (fn: () => void) => {
+      if (!syncing) {
         syncing = true;
         try {
-          childDesc.core.setRaw(nextSlice as Record<string, unknown>, `parent:${key}`);
+          fn();
         } finally {
           syncing = false;
         }
       }
+    };
+    const uc = cd.core.subscribe((cn) =>
+      guard(() => {
+        const pr = core.getRawState() as Record<string, unknown>;
+        if (!Object.is(pr[k], cn)) {
+          core.setRaw({ ...pr, [k]: cn } as T, `substore:${k}`);
+        }
+      }),
+    );
+    const up = core.subscribe((pn) => {
+      const ns = (pn as Record<string, unknown>)[k];
+      if (typeof ns === "object" && ns && !Object.is(cd.core.getRawState(), ns)) {
+        guard(() => cd.core.setRaw(ns as Record<string, unknown>, `parent:${k}`));
+      }
     });
-    core.onDestroy(() => {
-      unsubChild();
-      unsubParent();
-    });
+    core.onDestroy(() => (uc(), up()));
   }
-  for (const childCore of ownedChildCores) {
-    core.onDestroy(() => {
-      childCore.destroy();
-    });
+  for (const cc of ownedChildCores) {
+    core.onDestroy(cc.destroy);
   }
 
   const extensions: Record<PropertyKey, unknown> = {};
@@ -255,39 +231,46 @@ export function createStore<T extends object>(
     },
   });
 
-  base.computed = <C extends object>(selector: (state: T) => C) => {
-    let lastState: T | undefined;
-    let lastResult: C | undefined;
-    const evaluate = (): C => {
-      const current = core.get();
-      if (lastState === current && lastResult !== undefined) {
-        return lastResult;
+  base.computed = <C extends object>(sel: (state: T) => C, keys?: Array<string>) => {
+    const cache = new WeakMap<object, [T, C]>();
+    const read = (c: StoreCore<T, boolean>, cur: T): C => {
+      const hit = cache.get(c);
+      if (hit && Object.is(hit[0], cur)) {
+        return hit[1];
       }
-      const next = selector(current);
-      if (lastResult !== undefined && shallowEqual(lastResult, next)) {
-        lastState = current;
-        return lastResult;
-      }
-      lastState = current;
-      lastResult = next;
-      return next;
+      const n = sel(cur);
+      const r = hit && shallowEqual(hit[1], n) ? hit[1] : n;
+      cache.set(c, [cur, r]);
+      return r;
     };
-    const initialComputed = evaluate();
-    for (const key of Object.keys(initialComputed)) {
-      computedProps.set(key, {
-        get: () => (evaluate() as Record<string, unknown>)[key],
-        subscribe: (listener: (v: unknown, p: unknown) => void) => {
-          let prev = (evaluate() as Record<string, unknown>)[key];
+    const coreB = core as unknown as StoreCore<T, boolean>;
+    const ev = () => read(coreB, core.get()) as Record<string, unknown>;
+    const useComp = accessorHooks?.computed;
+    for (const k of keys ?? Object.keys(ev())) {
+      const entry: Record<string, unknown> = {
+        get: () => ev()[k],
+        subscribe: (l: (v: unknown, p: unknown) => void) => {
+          let prev = ev()[k];
           return core.subscribe(() => {
-            const next = (evaluate() as Record<string, unknown>)[key];
+            const next = ev()[k];
             if (!Object.is(prev, next)) {
-              const previous = prev;
+              l(next, prev);
               prev = next;
-              listener(next, previous);
             }
           });
         },
-      });
+      };
+      if (useComp) {
+        entry.use = useComp(
+          () => coreB as unknown as StoreCore<Record<string, unknown>, boolean>,
+          read as unknown as (
+            c: StoreCore<Record<string, unknown>, boolean>,
+            s: Record<string, unknown>,
+          ) => Record<string, unknown>,
+          k,
+        );
+      }
+      computedProps.set(k, entry);
     }
     return storeProxy;
   };
