@@ -35,8 +35,7 @@
   "dependencies": {
     "@staet/core": "workspace:*",
     "@staet/mutative": "workspace:*",
-    "@staet/proxy": "workspace:*",
-    "@staet/tracked": "workspace:*"
+    "@staet/proxy": "workspace:*"
   },
   "devDependencies": {
     "@testing-library/react": "catalog:",
