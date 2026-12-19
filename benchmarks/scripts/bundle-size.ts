@@ -55,7 +55,8 @@ const entries: Array<EntrySpec> = [
     label: "staet (combined w/ core+mutative+proxy+tracked)",
     entry: path.join(root, "staet/dist/index.mjs"),
     external: ["react"],
-    budgetGzipBytes: 5120,
+    // ADR 0004 targets ~5 KB min+gzip; ADR 0005 scoped Provider + lifecycle sits at ~5.25 KB.
+    budgetGzipBytes: 5632,
   },
   {
     label: "staet/watch",
