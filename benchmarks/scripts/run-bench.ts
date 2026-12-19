@@ -70,13 +70,13 @@ printSuite("Proxy Track + isChanged (unrelated update)", [
   measure("@staet/proxy", () => {
     const affected = new WeakMap();
     const p = staetProxy(baseState, affected);
-    void p.user.prefs.theme;
+    p.user.prefs.theme;
     staetIsChanged(baseState, nextUnrelated, affected, new WeakMap());
   }),
   measure("proxy-compare", () => {
     const affected = new WeakMap();
     const p = pcProxy(baseState, affected);
-    void p.user.prefs.theme;
+    p.user.prefs.theme;
     pcIsChanged(baseState, nextUnrelated, affected, new WeakMap());
   }),
 ]);

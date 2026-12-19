@@ -289,10 +289,10 @@ export function persist<T extends object>(
           }
           debounceTimer = setTimeout(() => {
             debounceTimer = undefined;
-            void writeState(next);
+            writeState(next);
           }, options.debounce);
         } else {
-          void writeState(next);
+          writeState(next);
         }
       });
 
