@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render } from "@testing-library/react";
+import { StrictMode, useContext } from "react";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { staet } from "../src/index";
 
@@ -96,5 +97,172 @@ describe("staet (React)", () => {
     expect(getByTestId("b").textContent).toBe("20");
     expect(store.count.get()).toBe(1);
     expect(store.doubled.get()).toBe(2);
+  });
+
+  it("exposes full scoped StaetStore via store.useStore() and Context while keeping module actions root-bound", () => {
+    const store = staet<{
+      count: number;
+      el: ReturnType<typeof staet.ref<string>>;
+      inc: () => void;
+    }>(
+      ({ set, ref }) => ({
+        count: 0,
+        el: ref("root-ref"),
+        inc: () =>
+          set((draft) => {
+            draft.count += 1;
+          }),
+      }),
+      { provider: true },
+    )
+      .computed((s) => ({ doubled: s.count * 2 }))
+      .effects((s) => ({
+        useDoubled: () => s.use((state) => state.count * 2),
+      }));
+
+    let capturedA: typeof store | undefined;
+    let contextA: unknown = null;
+    let capturedRoot: typeof store | undefined;
+
+    function RootProbe() {
+      capturedRoot = store.useStore();
+      return null;
+    }
+
+    function ScopedView({ testId }: { testId: string }) {
+      const s = store.useStore();
+      const fromCtx = useContext(store.Context);
+      if (testId === "a") {
+        capturedA = s;
+        contextA = fromCtx;
+      }
+      const count = s.count.use();
+      const doubled = s.doubled.use();
+      const effectDoubled = s.effects.useDoubled();
+      return (
+        <span data-testid={testId}>
+          {count}:{doubled}:{effectDoubled}
+        </span>
+      );
+    }
+
+    const { getByTestId } = render(
+      <div>
+        <RootProbe />
+        <store.Provider initialValue={{ count: 10 }}>
+          <ScopedView testId="a" />
+        </store.Provider>
+        <store.Provider initialValue={{ count: 20 }}>
+          <ScopedView testId="b" />
+        </store.Provider>
+      </div>,
+    );
+
+    expect(capturedRoot).toBe(store);
+    expect(capturedA).toBeDefined();
+    expect(capturedA).not.toBe(store);
+    expect(contextA).toBe(capturedA);
+    expect(getByTestId("a").textContent).toBe("10:20:20");
+    expect(getByTestId("b").textContent).toBe("20:40:40");
+
+    // Scoped ref is isolated from root ref
+    capturedA!.el.current = "scoped-a-ref";
+    expect(store.el.current).toBe("root-ref");
+
+    // Scoped action updates only scope A
+    act(() => {
+      capturedA!.inc();
+    });
+    expect(getByTestId("a").textContent).toBe("11:22:22");
+    expect(getByTestId("b").textContent).toBe("20:40:40");
+    expect(store.count.get()).toBe(0);
+
+    // Module-level action stays bound to root
+    act(() => {
+      store.inc();
+    });
+    expect(store.count.get()).toBe(1);
+    expect(getByTestId("a").textContent).toBe("11:22:22");
+    expect(getByTestId("b").textContent).toBe("20:40:40");
+  });
+
+  it("survives StrictMode double-mount with reversible onMount without calling onDestroy", () => {
+    const events: Array<string> = [];
+    const store = staet<{ count: number }>(
+      ({ onMount, onDestroy }) => {
+        onMount(() => {
+          events.push("mount");
+          return () => {
+            events.push("cleanup");
+          };
+        });
+        onDestroy(() => {
+          events.push("destroy");
+        });
+        return { count: 0 };
+      },
+      { provider: true },
+    );
+
+    render(
+      <StrictMode>
+        <store.Provider>
+          <span />
+        </store.Provider>
+      </StrictMode>,
+    );
+
+    expect(events).toEqual(["mount", "cleanup", "mount"]);
+    expect(events).not.toContain("destroy");
+  });
+
+  it("supports Activity-style unmount/remount without destroying substore sync", () => {
+    const events: Array<string> = [];
+    const child = staet(() => ({ label: "init" }));
+    const parent = staet<{ child: typeof child }>(
+      ({ onMount, onDestroy }) => {
+        onMount(() => {
+          events.push("mount");
+          return () => {
+            events.push("cleanup");
+          };
+        });
+        onDestroy(() => {
+          events.push("destroy");
+        });
+        return { child };
+      },
+      { provider: true },
+    );
+
+    let scoped: typeof parent | undefined;
+    function Reader() {
+      scoped = parent.useStore();
+      return <span data-testid="label">{scoped.child.label.use()}</span>;
+    }
+
+    const { getByTestId } = render(
+      <parent.Provider initialValue={{ child: { label: "v1" } }}>
+        <Reader />
+      </parent.Provider>,
+    );
+
+    expect(getByTestId("label").textContent).toBe("v1");
+    expect(events).toEqual(["mount"]);
+
+    // Simulate <Activity mode="hidden"> cleanup and mode="visible" remount on same store instance
+    const unmount = scoped!.mount();
+    unmount();
+    expect(events).toEqual(["mount", "cleanup"]);
+
+    scoped!.mount();
+    expect(events).toEqual(["mount", "cleanup", "mount"]);
+    expect(events).not.toContain("destroy");
+
+    // Store updates still propagate after remount
+    act(() => {
+      scoped!.child.label.set("v2");
+    });
+    expect(getByTestId("label").textContent).toBe("v2");
   });
 });

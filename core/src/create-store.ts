@@ -31,6 +31,7 @@ export interface VanillaStoreBase<T extends object, Mutative extends boolean = t
   subscribe: StoreCore<T, Mutative>["subscribe"];
   reset: () => void;
   destroy: () => void;
+  mount: () => Unsubscribe;
   batch: StoreCore<T, Mutative>["batch"];
   computed: <C extends object>(
     selector: (state: T) => C,
@@ -59,12 +60,30 @@ export function createStore<T extends object>(
   accessorHooks?: AccessorHooks,
 ): VanillaStore<T, true> {
   const coreHolder: { current?: StoreCore<T, true> } = {};
+  const pendingMounts = new Set<() => void | Unsubscribe>();
+  const pendingDestroys = new Set<() => void>();
+  const registerHook = <H extends () => unknown>(
+    pending: Set<H>,
+    bind: (core: StoreCore<T, true>, hook: H) => Unsubscribe,
+    hook: H,
+  ): Unsubscribe => {
+    if (coreHolder.current) {
+      return bind(coreHolder.current, hook);
+    }
+    pending.add(hook);
+    return () => {
+      pending.delete(hook);
+    };
+  };
   const ctx = {
     set: (updater: Parameters<StoreCore<T, true>["set"]>[0], actionName?: string) => {
       coreHolder.current?.set(updater, actionName);
     },
     get: (): T => (coreHolder.current ? coreHolder.current.get() : ({} as T)),
     ref,
+    onMount: (hook: () => void | Unsubscribe) =>
+      registerHook(pendingMounts, (c, h) => c.onMount(h), hook),
+    onDestroy: (hook: () => void) => registerHook(pendingDestroys, (c, h) => c.onDestroy(h), hook),
   };
 
   const rawInitial = creator(ctx);
@@ -104,6 +123,12 @@ export function createStore<T extends object>(
 
   for (const [key, initVal] of pendingRefs) {
     core.setRef(key, createSidecarRef(initVal));
+  }
+  for (const setup of pendingMounts) {
+    core.onMount(setup);
+  }
+  for (const hook of pendingDestroys) {
+    core.onDestroy(hook);
   }
 
   // Wire bidirectional Substore sync without Proxy wrapping
@@ -156,12 +181,14 @@ export function createStore<T extends object>(
   if (config?.plugins) {
     const pluginCtx = {
       id: core.id,
+      scopeKey: config?.scopeKey,
       core: core as unknown as StoreCore<T, boolean>,
       get: core.get,
       set: core.set as unknown as (updater: never, actionName?: string) => void,
       subscribe: core.subscribe,
       onBeforeSet: core.onBeforeSet,
       onAfterSet: core.onAfterSet,
+      onMount: core.onMount,
       onDestroy: core.onDestroy,
     };
     for (const plugin of config.plugins) {
@@ -189,6 +216,7 @@ export function createStore<T extends object>(
     set: core.set,
     subscribe: core.subscribe,
     reset: core.reset,
+    mount: core.mount,
     destroy: core.destroy,
     batch: core.batch,
     ...extensions,

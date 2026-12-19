@@ -55,9 +55,11 @@ export interface StoreCore<T extends object, Mutative extends boolean = true> {
   subscribe: StoreSubscribe<T>;
   reset: () => void;
   destroy: () => void;
+  mount: () => Unsubscribe;
   batch: <R>(fn: () => R) => R;
   onBeforeSet: (hook: BeforeSetHook<T>) => Unsubscribe;
   onAfterSet: (hook: AfterSetHook<T>) => Unsubscribe;
+  onMount: (setup: () => void | Unsubscribe) => Unsubscribe;
   onDestroy: (hook: () => void) => Unsubscribe;
   getRef: <V>(key: PropertyKey) => SidecarRef<V> | undefined;
   setRef: <V>(key: PropertyKey, refBox: SidecarRef<V>) => void;
@@ -68,12 +70,14 @@ export type AfterSetHook<T> = (state: T, prevState: T, actionName?: string) => v
 
 export interface PluginContext<T extends object> {
   readonly id: string;
+  readonly scopeKey?: string;
   readonly core: StoreCore<T, boolean>;
   get: () => T;
   set: (updater: StateUpdater<T, boolean>, actionName?: string) => void;
   subscribe: StoreSubscribe<T>;
   onBeforeSet: (hook: BeforeSetHook<T>) => Unsubscribe;
   onAfterSet: (hook: AfterSetHook<T>) => Unsubscribe;
+  onMount: (setup: () => void | Unsubscribe) => Unsubscribe;
   onDestroy: (hook: () => void) => Unsubscribe;
 }
 
@@ -84,6 +88,7 @@ export interface StorePlugin<T extends object = object, Ext extends object = Rec
 
 export interface StoreConfig<T extends object = object> {
   id?: string;
+  scopeKey?: string;
   mutative?: boolean;
   plugins?: ReadonlyArray<StorePlugin<NoInfer<T>, any>>;
   isolateSubstores?: boolean;
@@ -93,6 +98,8 @@ export interface CreatorContext<T extends object, Mutative extends boolean = tru
   set: (updater: StateUpdater<T, Mutative>, actionName?: string) => void;
   get: () => T;
   ref: <V>(initialValue: V) => RefDescriptor<V>;
+  onMount: (setup: () => void | Unsubscribe) => Unsubscribe;
+  onDestroy: (hook: () => void) => Unsubscribe;
 }
 
 export type StateCreator<T extends object, Mutative extends boolean = true> = (

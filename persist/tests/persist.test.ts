@@ -91,4 +91,53 @@ describe("@staet/persist", () => {
     expect(clean).toEqual({ safe: "ok" });
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
+
+  it("namespaces storage keys with scopeKey and warns in dev on duplicate active keys", () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {
+      /* suppress test output */
+    });
+    const storage = createMemoryStorage();
+
+    const storeA = createStore(() => ({ count: 1 }), {
+      scopeKey: "tab-a",
+      plugins: [persist({ name: "counter", storage })],
+    });
+    const storeB = createStore(() => ({ count: 2 }), {
+      scopeKey: "tab-b",
+      plugins: [persist({ name: "counter", storage })],
+    });
+
+    const unmountA = storeA.mount();
+    const unmountB = storeB.mount();
+
+    storeA.count.set(10);
+    storeB.count.set(20);
+    expect(storage.getItem("counter:tab-a")).toBe(
+      JSON.stringify({ state: { count: 10 }, version: 0 }),
+    );
+    expect(storage.getItem("counter:tab-b")).toBe(
+      JSON.stringify({ state: { count: 20 }, version: 0 }),
+    );
+    expect(warnSpy).not.toHaveBeenCalled();
+
+    // StrictMode unmount + remount of same scope does NOT warn
+    unmountA();
+    storeA.mount();
+    expect(warnSpy).not.toHaveBeenCalled();
+
+    // Duplicate active key warns
+    const storeDup = createStore(() => ({ count: 3 }), {
+      scopeKey: "tab-b",
+      plugins: [persist({ name: "counter", storage })],
+    });
+    const unmountDup = storeDup.mount();
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+
+    unmountDup();
+    unmountB();
+    storeA.destroy();
+    storeB.destroy();
+    storeDup.destroy();
+    warnSpy.mockRestore();
+  });
 });

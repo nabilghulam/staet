@@ -48,8 +48,11 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
   const listeners = new Set<StateListener<T>>();
   const beforeHooks = new Set<BeforeSetHook<T>>();
   const afterHooks = new Set<AfterSetHook<T>>();
+  const mountHooks = new Set<() => void | Unsubscribe>();
+  const mountCleanups = new Set<() => void>();
   const destroyHooks = new Set<() => void>();
   const refs = new Map<PropertyKey, SidecarRef<unknown>>();
+  let mounted = false;
 
   let cachedViewSource: T | undefined;
   let cachedView: T | undefined;
@@ -213,6 +216,45 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
     return addHook(listeners, listener);
   }) as StoreSubscribe<T>;
 
+  const unmount = (): void => {
+    if (mounted) {
+      mounted = false;
+      for (const cleanup of mountCleanups) {
+        cleanup();
+      }
+      mountCleanups.clear();
+    }
+  };
+
+  const runMount = (setup: () => void | Unsubscribe): void | Unsubscribe => {
+    const cleanup = setup();
+    if (typeof cleanup === "function") {
+      mountCleanups.add(cleanup);
+    }
+    return cleanup;
+  };
+
+  const mount = (): Unsubscribe => {
+    if (!mounted) {
+      mounted = true;
+      for (const setup of mountHooks) {
+        runMount(setup);
+      }
+    }
+    return unmount;
+  };
+
+  const onMount = (setup: () => void | Unsubscribe): Unsubscribe => {
+    mountHooks.add(setup);
+    const cleanup = mounted ? runMount(setup) : undefined;
+    return () => {
+      mountHooks.delete(setup);
+      if (cleanup) {
+        mountCleanups.delete(cleanup);
+      }
+    };
+  };
+
   const core: StoreCore<T, Mutative> = {
     id,
     mutative,
@@ -223,11 +265,14 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
     setRaw: (nextState, actionName, silent) => commit(nextState, actionName, silent),
     subscribe,
     reset: () => commit(initialState, "reset"),
+    mount,
     destroy: () => {
+      unmount();
       for (const hook of destroyHooks) {
         hook();
       }
       destroyHooks.clear();
+      mountHooks.clear();
       beforeHooks.clear();
       afterHooks.clear();
       listeners.clear();
@@ -235,6 +280,7 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
     batch,
     onBeforeSet: (hook) => addHook(beforeHooks, hook),
     onAfterSet: (hook) => addHook(afterHooks, hook),
+    onMount,
     onDestroy: (hook) => addHook(destroyHooks, hook),
     getRef: <V>(key: PropertyKey) => refs.get(key) as SidecarRef<V> | undefined,
     setRef: <V>(key: PropertyKey, refBox: SidecarRef<V>) => {

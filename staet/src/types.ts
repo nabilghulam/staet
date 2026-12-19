@@ -58,6 +58,7 @@ export interface StaetProviderProps<T extends object> {
   children?: ReactNode;
   initialValue?: Partial<UnwrapState<T>>;
   value?: Partial<UnwrapState<T>>;
+  scopeKey?: string;
 }
 
 export interface StaetAccessor<V, Mutative extends boolean = true> {
@@ -99,10 +100,12 @@ export interface StaetStoreBase<T extends object, Mutative extends boolean = tru
   set: StoreCore<T, Mutative>["set"];
   subscribe: StoreCore<T, Mutative>["subscribe"];
   reset: () => void;
+  mount: () => Unsubscribe;
   destroy: () => void;
   batch: StoreCore<T, Mutative>["batch"];
+  useStore: <This>(this: This) => This;
   Provider: FC<StaetProviderProps<T>>;
-  Context: Context<StoreCore<T, Mutative> | null>;
+  Context: Context<StaetStore<T, Mutative> | null>;
   computed: <This, C extends object>(
     this: This,
     selector: (state: UnwrapState<T>) => C,

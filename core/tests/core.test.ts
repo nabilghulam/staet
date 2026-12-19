@@ -120,4 +120,81 @@ describe("@staet/core", () => {
     expect(store.count.get()).toBe(3);
     expect(log).toEqual(["set:count:2->3"]);
   });
+
+  it("supports reversible onMount/unmount separate from permanent onDestroy and passes scopeKey to plugins", () => {
+    const events: Array<string> = [];
+    let seenScopeKey: string | undefined;
+
+    const lifecyclePlugin = definePlugin<{ count: number }>({
+      name: "lifecycle",
+      setup(ctx) {
+        seenScopeKey = ctx.scopeKey;
+        ctx.onMount(() => {
+          events.push("plugin:mount");
+          return () => {
+            events.push("plugin:unmount");
+          };
+        });
+        ctx.onDestroy(() => {
+          events.push("plugin:destroy");
+        });
+      },
+    });
+
+    const store = createStore<{ count: number }>(
+      ({ onMount, onDestroy }) => {
+        onMount(() => {
+          events.push("creator:mount");
+          return () => {
+            events.push("creator:unmount");
+          };
+        });
+        onDestroy(() => {
+          events.push("creator:destroy");
+        });
+        return { count: 0 };
+      },
+      { scopeKey: "tab-1", plugins: [lifecyclePlugin] },
+    );
+
+    expect(seenScopeKey).toBe("tab-1");
+    expect(events).toEqual([]);
+
+    const unmount1 = store.mount();
+    expect(events).toEqual(["creator:mount", "plugin:mount"]);
+
+    // Calling mount() again while mounted is idempotent
+    store.mount();
+    expect(events).toEqual(["creator:mount", "plugin:mount"]);
+
+    // Reversible unmount (StrictMode / Activity) does NOT call onDestroy
+    unmount1();
+    expect(events).toEqual(["creator:mount", "plugin:mount", "creator:unmount", "plugin:unmount"]);
+
+    // Remount re-runs setup
+    store.mount();
+    expect(events).toEqual([
+      "creator:mount",
+      "plugin:mount",
+      "creator:unmount",
+      "plugin:unmount",
+      "creator:mount",
+      "plugin:mount",
+    ]);
+
+    // Permanent destroy runs pending unmount cleanups, then onDestroy
+    store.destroy();
+    expect(events).toEqual([
+      "creator:mount",
+      "plugin:mount",
+      "creator:unmount",
+      "plugin:unmount",
+      "creator:mount",
+      "plugin:mount",
+      "creator:unmount",
+      "plugin:unmount",
+      "creator:destroy",
+      "plugin:destroy",
+    ]);
+  });
 });

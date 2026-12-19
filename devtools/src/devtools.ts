@@ -68,7 +68,10 @@ export function devtools<T extends object>(options?: DevtoolsOptions): StorePlug
         return;
       }
 
-      const connection = ext.connect({ name: options?.name ?? ctx.id });
+      const baseName = options?.name ?? ctx.id;
+      const connection = ext.connect({
+        name: ctx.scopeKey ? `${baseName}:${ctx.scopeKey}` : baseName,
+      });
       const fallbackAction = options?.anonymousActionType ?? "setState";
       let ignoringTimeTravel = false;
 

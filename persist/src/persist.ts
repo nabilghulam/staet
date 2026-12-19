@@ -87,6 +87,20 @@ function stripFunctions<T extends object>(state: T): Partial<T> {
   return out as Partial<T>;
 }
 
+const activeKeys = new Set<string>();
+
+function trackKey(key: string): () => void {
+  if (
+    activeKeys.has(key) &&
+    typeof process !== "undefined" &&
+    process.env?.NODE_ENV !== "production"
+  ) {
+    console.warn(`[@staet/persist] duplicate key "${key}"`);
+  }
+  activeKeys.add(key);
+  return () => activeKeys.delete(key);
+}
+
 export function persist<T extends object>(
   options: PersistOptions<T>,
 ): StorePlugin<T, PersistExtension<T>> {
@@ -167,6 +181,11 @@ export function persist<T extends object>(
       }
 
       const isTypedAdapter = "get" in options && "set" in options;
+      const storageKey = isTypedAdapter
+        ? ""
+        : ctx.scopeKey
+          ? `${options.name}:${ctx.scopeKey}`
+          : options.name;
       const codec = isTypedAdapter ? jsonCodec : (options.codec ?? jsonCodec);
       let resolvedStorage: StateStorage | undefined;
       let crossTabSync: CrossTabSync | undefined;
@@ -187,7 +206,7 @@ export function persist<T extends object>(
             await options.remove?.();
           } else {
             const storage = await getStorage();
-            await storage.removeItem(options.name);
+            await storage.removeItem(storageKey);
           }
         } catch (error) {
           options.onError?.(error);
@@ -231,7 +250,7 @@ export function persist<T extends object>(
             }
           } else {
             const storage = await getStorage();
-            const raw = storage.getItem(options.name);
+            const raw = storage.getItem(storageKey);
             const str = isThenable<string | null>(raw) ? await raw : raw;
             if (typeof str === "string") {
               const parsed = codec.deserialize(str) as { state?: unknown; version?: number };
@@ -264,13 +283,13 @@ export function persist<T extends object>(
             const serialized = codec.serialize({ state: nextSlice, version });
             crossTabSync?.broadcast(serialized);
             if (resolvedStorage) {
-              const res = resolvedStorage.setItem(options.name, serialized);
+              const res = resolvedStorage.setItem(storageKey, serialized);
               if (isThenable(res)) {
                 void Promise.resolve(res).catch((error) => options.onError?.(error));
               }
             } else {
               void getStorage()
-                .then((storage) => storage.setItem(options.name, serialized))
+                .then((storage) => storage.setItem(storageKey, serialized))
                 .catch((error) => options.onError?.(error));
             }
           }
@@ -296,8 +315,12 @@ export function persist<T extends object>(
         }
       });
 
+      if (!isTypedAdapter) {
+        ctx.onMount(() => trackKey(storageKey));
+      }
+
       if (!isTypedAdapter && options.crossTab) {
-        crossTabSync = createCrossTabSync(options.name, (raw) => {
+        crossTabSync = createCrossTabSync(storageKey, (raw) => {
           try {
             const parsed = codec.deserialize(raw) as { state?: unknown; version?: number };
             if (parsed && typeof parsed === "object" && "state" in parsed) {
@@ -322,7 +345,7 @@ export function persist<T extends object>(
           const syncStorage = options.storage ?? createLocalStorage();
           resolvedStorage = syncStorage;
           try {
-            const raw = syncStorage.getItem(options.name);
+            const raw = syncStorage.getItem(storageKey);
             if (!isThenable(raw)) {
               if (typeof raw === "string") {
                 const parsed = codec.deserialize(raw) as { state?: unknown; version?: number };
