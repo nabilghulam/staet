@@ -21,7 +21,7 @@ A mutable `{ current, get, set }` box created with `staet.ref()` and kept in a `
 _Avoid_: Reactive ref, mutable state field
 
 **Scoped Provider**:
-The `<store.Provider>` React component enabled by `provider: true` that isolates an independent **Store** instance and its **Substores** per React subtree.
+The `<store.Provider>` React component enabled by `provider: true` that isolates an independent **Store** instance (including its actions, **Accessors**, **Sidecar Refs**, **Plugins**, and **Substores**) per React subtree via `useStore()` and `Context`.
 _Avoid_: Context wrapper, store provider HOC
 
 **Plugin**:
