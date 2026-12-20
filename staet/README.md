@@ -13,7 +13,7 @@ Lightweight reactive state management for React and TypeScript with automatic pr
 | `@staet/core`     |                2.70 KB | Zero-React vanilla store engine                                                                            |
 | `@staet/mutative` |                1.48 KB | Copy-on-write drafts (Objects, Arrays, `Map`, `Set`)                                                       |
 | `@staet/proxy`    |                0.77 KB | Minimal property-access tracker                                                                            |
-| `@staet/tracked`  |                0.49 KB | React 18+ `useSyncExternalStore` tracked hook                                                              |
+| `@staet/tracked`  |                0.49 KB | React 19+ `useSyncExternalStore` tracked hook                                                              |
 | `@staet/persist`  |                2.33 KB | KV storage (`codec`/`extendedCodec`), `crossTab` sync, Standard Schema, typed DB adapters, imperative sync |
 | `@staet/history`  |                0.65 KB | Snapshot-based undo/redo plugin (`undo`, `redo`, `pause`/`resume`, `limit`)                                |
 | `@staet/devtools` |                0.69 KB | Redux DevTools Extension bridge                                                                            |

@@ -1,0 +1,10 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "types": ["bun", "node"],
+    "noEmit": true
+  },
+  "include": ["scripts"],
+  "exclude": ["node_modules", "dist"]
+}

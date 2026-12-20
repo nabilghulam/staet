@@ -6,7 +6,8 @@
   "scripts": {
     "bench:size": "bun scripts/bundle-size.ts",
     "bench:runtime": "bun scripts/run-bench.ts",
-    "bench:all": "bun scripts/bundle-size.ts && bun scripts/run-bench.ts"
+    "bench:all": "bun scripts/bundle-size.ts && bun scripts/run-bench.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@staet/core": "workspace:*",

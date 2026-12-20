@@ -1,7 +1,7 @@
 {
   "name": "@staet/tracked",
   "version": "0.1.0",
-  "description": "Minimal React 18+ useSyncExternalStore property-access tracked state hook.",
+  "description": "Minimal React 19+ useSyncExternalStore property-access tracked state hook.",
   "keywords": [
     "hooks",
     "react",
@@ -25,7 +25,8 @@
     "access": "public"
   },
   "scripts": {
-    "build": "vp pack"
+    "build": "vp pack",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@staet/proxy": "workspace:*"

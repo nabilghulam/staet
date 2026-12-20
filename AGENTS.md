@@ -1,10 +1,14 @@
 # staet / @staet/*
 
-- **Build exception**: Unlike other `packages/*`, `@staet/*` packages (`staet`, `@staet/core`, `@staet/mutative`, `@staet/proxy`, `@staet/tracked`, `@staet/persist`, `@staet/history`, `@staet/devtools`) build into `dist/` via `vp pack`. After editing any `@staet/*` package, run `vp pack` in that package folder so `dist/` stays current.
-- **Keep on-demand plugins**: Never remove any `packages/@staet/*` package because it has zero importers — these packages are opt-in plugins meant to be used on demand.
-- **Bundle size gate (CI-only)**: `vp run ready` does not run `@staet/benchmarks`. After changing `staet` or core runtime packages, run `bun run --filter '@staet/*' --filter staet build && bun run --filter @staet/benchmarks bench:size` (checked in `.github/workflows/ci.yml`).
+In-house reactive client-state library family (`staet`, `@staet/core`, `@staet/mutative`, `@staet/proxy`, `@staet/tracked`, `@staet/persist`, `@staet/history`, `@staet/devtools`) plus `@staet/benchmarks`.
+
+- **Build contract**: unlike source-only `packages/*`, all 8 distributable `@staet/*` packages pack via `vp pack` into `dist/` (`.mjs` + `.d.mts`). Run `bun run build:staet` (or `vp -C packages/@staet/<pkg> pack`) after editing so consumers see fresh declarations and bundles.
+- **Public API & zero-React core**: `staet` exports `.`, `./watch`, `./derive`, and `./family`. `@staet/core`, `@staet/mutative`, `@staet/proxy`, `@staet/history`, and `@staet/devtools` must stay zero-React (enforced by their ES2023 tsconfigs). `react` stays a peer dependency of `staet` and `@staet/tracked` — never bundle React.
+- **Opt-in plugins**: never remove any `packages/@staet/*` package because it has zero current importers.
+- **Lint boundary**: `packages/@staet/**` is exempt from consumer-only state restrictions; `staet` and `@staet/tracked` retain native `react/rules-of-hooks` and `react/exhaustive-deps`.
+- **Bundle-size gate**: after changing `staet` or core runtime packages, run `bun run build:staet && vp run --filter @staet/benchmarks bench:size`.
 
 ## Pointers
 
-- Usage, stores, and APIs: read the `staet` skill (`.agents/skills/staet/SKILL.md`) and [packages/@staet/staet/README.md](staet/README.md).
-- Domain vocabulary: [packages/@staet/GLOSSARY.md](GLOSSARY.md).
+- Usage, `<Provider>`, and ADR 0005 lifecycle: `.agents/skills/staet/SKILL.md` · [packages/@staet/staet/README.md](staet/README.md)
+- Vocabulary & ADRs: [GLOSSARY.md](GLOSSARY.md) · `docs/adr/`
