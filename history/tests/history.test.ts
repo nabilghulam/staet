@@ -4,7 +4,7 @@ import { history, type HistoryExtension } from "../src";
 
 describe("@staet/history", () => {
   it("supports undo, redo, multi-step, and preserves actions", () => {
-    const store = createStore(
+    const store = createStore<{ count: number; label: string; inc: () => void }>(
       ({ set }) => ({
         count: 0,
         label: "a",
@@ -14,7 +14,10 @@ describe("@staet/history", () => {
           }),
       }),
       { plugins: [history()] },
-    );
+    ) as unknown as {
+      count: { get: () => number };
+      inc: () => void;
+    } & HistoryExtension<{ count: number; label: string; inc: () => void }>;
 
     expect(store.history.canUndo()).toBe(false);
     expect(store.history.canRedo()).toBe(false);
@@ -44,7 +47,7 @@ describe("@staet/history", () => {
   });
 
   it("enforces limit, partialize, equalityFn, pause/resume, and clear", () => {
-    const store = createStore(() => ({ count: 0, ephemeral: "x" }), {
+    const baseStore = createStore(() => ({ count: 0, ephemeral: "x" }), {
       plugins: [
         history({
           limit: 2,
@@ -53,6 +56,8 @@ describe("@staet/history", () => {
         }),
       ],
     });
+    const store = baseStore as typeof baseStore &
+      HistoryExtension<{ count: number; ephemeral: string }>;
 
     store.set({ count: 1 });
     store.set({ ephemeral: "y" }); // ignored by partialize + shallowEqual
@@ -81,7 +86,7 @@ describe("@staet/history", () => {
 
   it("ignores persist:hydrate internal actions", () => {
     const onAfter = vi.fn();
-    const store = createStore(() => ({ count: 0 }), {
+    const baseStore = createStore(() => ({ count: 0 }), {
       plugins: [
         history(),
         {
@@ -93,6 +98,7 @@ describe("@staet/history", () => {
         },
       ],
     });
+    const store = baseStore as typeof baseStore & HistoryExtension<{ count: number }>;
 
     expect(onAfter).toHaveBeenCalledTimes(1);
     expect(store.count.get()).toBe(42);

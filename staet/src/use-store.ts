@@ -43,7 +43,7 @@ function useStoreSlice<T extends object, Base, Selected>(
     const base = readBase(core.get());
     if (selector) {
       const next = selector(base);
-      if (st[4] && equalityFn(st[5], next)) {
+      if (st[4] && equalityFn(st[5] as Selected, next)) {
         return st[5] as Selected;
       }
       st[4] = true;
@@ -67,7 +67,7 @@ function useStoreSlice<T extends object, Base, Selected>(
     }
     const next = selector(base);
     st[8] = init;
-    if (st[6] && equalityFn(st[7], next)) {
+    if (st[6] && equalityFn(st[7] as Selected, next)) {
       return st[7] as Selected;
     }
     st[6] = true;

@@ -24,7 +24,10 @@ export function staet<T extends object>(
 
   const getActiveCore = (fb: StoreCore<T, true>): StoreCore<T, boolean> => {
     const sc = useContext(StoreContext);
-    return (useProviderContext && sc ? sc[SUBSTORE_SYMBOL].core : fb) as unknown;
+    return (useProviderContext && sc ? sc[SUBSTORE_SYMBOL].core : fb) as unknown as StoreCore<
+      T,
+      boolean
+    >;
   };
 
   const makeHooks = (resolve: (c: StoreCore<T, true>) => StoreCore<T, boolean>) => ({
@@ -33,7 +36,17 @@ export function staet<T extends object>(
       p: ReadonlyArray<string>,
       sel?: (v: unknown) => unknown,
       eq?: EqualityFn<unknown>,
-    ) => useStorePath(resolve(c as unknown) as unknownracked, sel, eq),
+    ) =>
+      useStorePath(
+        resolve(c as unknown as StoreCore<T, true>) as unknown as StoreCore<
+          Record<string, unknown>,
+          boolean
+        >,
+        p,
+        tracked,
+        sel,
+        eq,
+      ),
     computed:
       (
         getCore: () => StoreCore<Record<string, unknown>, boolean>,
@@ -44,7 +57,7 @@ export function staet<T extends object>(
         k: string,
       ) =>
       () => {
-        const c = resolve(getCore() as unknown) as unknown as StoreCore<
+        const c = resolve(getCore() as unknown as StoreCore<T, true>) as unknown as StoreCore<
           Record<string, unknown>,
           boolean
         >;
@@ -66,7 +79,7 @@ export function staet<T extends object>(
       }
     }
 
-    const proxy = new Proxy(v as unknown, {
+    const proxy = new Proxy(v as unknown as object, {
       get(target, prop, receiver) {
         if (prop === "use") {
           return (sel?: (s: T) => unknown, eq?: EqualityFn<unknown>) =>
@@ -127,7 +140,7 @@ export function staet<T extends object>(
       const sv = createStore(
         creator,
         { ...config, scopeKey: props.scopeKey, isolateSubstores: true },
-        makeHooks((c) => c as unknown),
+        makeHooks((c) => c as unknown as StoreCore<T, boolean>),
       );
       const sc = sv[SUBSTORE_SYMBOL].core as unknown as StoreCore<T, boolean>;
       if (props.initialValue) {

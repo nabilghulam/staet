@@ -30,7 +30,7 @@ function readInitial<T>(store: ReadableStore<T>): T {
   };
   const desc = withSymbol[SUBSTORE_SYMBOL];
   if (desc) {
-    return desc.core.getInitialState() as unknown;
+    return desc.core.getInitialState() as T;
   }
   return store.get();
 }
@@ -69,7 +69,7 @@ export function derive<R>(
         entry = { snapshot: store.get(), affected: new WeakMap() };
         nextTracked.set(key, entry);
       }
-      return createProxy(entry.snapshot, entry.affected, proxyCache);
+      return createProxy(entry.snapshot, entry.affected, proxyCache) as T;
     };
     return { value: compute(getter), nextTracked };
   };
@@ -115,7 +115,7 @@ export function derive<R>(
     if (!hasValue || (unsubs.size === 0 && hasChanged())) {
       const { value, nextTracked } = evaluate();
       tracked = nextTracked;
-      if (!hasValue || !equalityFn(cachedValue, value)) {
+      if (!hasValue || !equalityFn(cachedValue as R, value)) {
         cachedValue = value;
       }
       hasValue = true;

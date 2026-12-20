@@ -84,7 +84,10 @@ describe("@staet/persist parity features", () => {
     const onError = vi.fn();
     const s1 = createStore(() => ({ count: 5 }), {
       plugins: [persist({ name: "schema-test", storage, schema, onError })],
-    });
+    }) as unknown as {
+      count: { get: () => number };
+      persist: { onHydrated: (cb: () => void) => void; hasHydrated: () => boolean };
+    };
 
     await new Promise<void>((resolve) => {
       s1.persist.onHydrated(() => resolve());
@@ -97,7 +100,9 @@ describe("@staet/persist parity features", () => {
 
     const s2 = createStore(() => ({ count: 5 }), {
       plugins: [persist({ name: "schema-test", storage, schema, onError, clearOnError: true })],
-    });
+    }) as unknown as {
+      persist: { onHydrated: (cb: () => void) => void };
+    };
 
     await new Promise<void>((resolve) => {
       s2.persist.onHydrated(() => resolve());
