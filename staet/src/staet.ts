@@ -24,10 +24,7 @@ export function staet<T extends object>(
 
   const getActiveCore = (fb: StoreCore<T, true>): StoreCore<T, boolean> => {
     const sc = useContext(StoreContext);
-    return (useProviderContext && sc ? sc[SUBSTORE_SYMBOL].core : fb) as unknown as StoreCore<
-      T,
-      boolean
-    >;
+    return (useProviderContext && sc ? sc[SUBSTORE_SYMBOL].core : fb) as unknown;
   };
 
   const makeHooks = (resolve: (c: StoreCore<T, true>) => StoreCore<T, boolean>) => ({
@@ -36,17 +33,7 @@ export function staet<T extends object>(
       p: ReadonlyArray<string>,
       sel?: (v: unknown) => unknown,
       eq?: EqualityFn<unknown>,
-    ) =>
-      useStorePath(
-        resolve(c as unknown as StoreCore<T, true>) as unknown as StoreCore<
-          Record<string, unknown>,
-          boolean
-        >,
-        p,
-        tracked,
-        sel,
-        eq,
-      ),
+    ) => useStorePath(resolve(c as unknown) as unknownracked, sel, eq),
     computed:
       (
         getCore: () => StoreCore<Record<string, unknown>, boolean>,
@@ -57,7 +44,7 @@ export function staet<T extends object>(
         k: string,
       ) =>
       () => {
-        const c = resolve(getCore() as unknown as StoreCore<T, true>) as unknown as StoreCore<
+        const c = resolve(getCore() as unknown) as unknown as StoreCore<
           Record<string, unknown>,
           boolean
         >;
@@ -79,7 +66,7 @@ export function staet<T extends object>(
       }
     }
 
-    const proxy = new Proxy(v as unknown as Record<PropertyKey, unknown>, {
+    const proxy = new Proxy(v as unknown, {
       get(target, prop, receiver) {
         if (prop === "use") {
           return (sel?: (s: T) => unknown, eq?: EqualityFn<unknown>) =>
@@ -109,7 +96,7 @@ export function staet<T extends object>(
             eff ??
             (<E extends object>(fn: (s: StaetStore<T, true>) => E) => {
               if (isRoot) {
-                effDefs.push(fn as (s: StaetStore<T, true>) => object);
+                effDefs.push(fn);
               }
               eff = fn(proxy as unknown as StaetStore<T, true>) as Record<string, unknown>;
               v.effects(() => eff as E);
@@ -140,7 +127,7 @@ export function staet<T extends object>(
       const sv = createStore(
         creator,
         { ...config, scopeKey: props.scopeKey, isolateSubstores: true },
-        makeHooks((c) => c as unknown as StoreCore<T, boolean>),
+        makeHooks((c) => c as unknown),
       );
       const sc = sv[SUBSTORE_SYMBOL].core as unknown as StoreCore<T, boolean>;
       if (props.initialValue) {

@@ -67,7 +67,7 @@ export function watch(callback: WatchCallback): () => void {
         entry = { snapshot: store.get(), affected: new WeakMap() };
         nextTracked.set(key, entry);
       }
-      return createProxy(entry.snapshot as T, entry.affected, proxyCache);
+      return createProxy(entry.snapshot, entry.affected, proxyCache);
     };
 
     running = true;

@@ -14,8 +14,7 @@ describe("@staet/history", () => {
           }),
       }),
       { plugins: [history()] },
-    ) as ReturnType<typeof createStore<{ count: number; label: string; inc: () => void }>> &
-      HistoryExtension;
+    );
 
     expect(store.history.canUndo()).toBe(false);
     expect(store.history.canRedo()).toBe(false);
@@ -53,7 +52,7 @@ describe("@staet/history", () => {
           equalityFn: shallowEqual,
         }),
       ],
-    }) as ReturnType<typeof createStore<{ count: number; ephemeral: string }>> & HistoryExtension;
+    });
 
     store.set({ count: 1 });
     store.set({ ephemeral: "y" }); // ignored by partialize + shallowEqual
@@ -93,7 +92,7 @@ describe("@staet/history", () => {
           },
         },
       ],
-    }) as ReturnType<typeof createStore<{ count: number }>> & HistoryExtension;
+    });
 
     expect(onAfter).toHaveBeenCalledTimes(1);
     expect(store.count.get()).toBe(42);

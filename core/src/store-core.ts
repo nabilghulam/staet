@@ -145,7 +145,7 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
           return;
         }
         const clean = unwrap(result);
-        nextState = isPlainRecord(clean) ? ({ ...prevState, ...clean } as T) : (clean as T);
+        nextState = isPlainRecord(clean) ? { ...prevState, ...clean } : (clean as T);
       }
     } else {
       const partial = unwrap(updater);
@@ -163,7 +163,7 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
     commit(nextState, actionName);
   };
 
-  const subscribe: StoreSubscribe<T> = ((
+  const subscribe: StoreSubscribe<T> = (
     arg1: StateListener<T> | ((state: T) => unknown),
     arg2?: { fireImmediately?: boolean } | ((value: unknown, prev: unknown) => void),
     arg3?: SubscribeOptions<unknown>,
@@ -191,7 +191,7 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
       listener(current, current);
     }
     return addHook(listeners, listener);
-  }) as StoreSubscribe<T>;
+  };
 
   const unmount = (): void => {
     if (mounted) {

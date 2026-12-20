@@ -65,7 +65,7 @@ describe("@staet/tracked", () => {
   });
 
   it("handles StrictMode and dynamic conditional branches cleanly", () => {
-    const store = createMiniStore({ mode: "a" as "a" | "b", a: 1, b: 10 });
+    const store = createMiniStore({ mode: "a", a: 1, b: 10 });
     let renders = 0;
 
     function BranchView() {

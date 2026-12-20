@@ -84,7 +84,7 @@ describe("@staet/persist parity features", () => {
     const onError = vi.fn();
     const s1 = createStore(() => ({ count: 5 }), {
       plugins: [persist({ name: "schema-test", storage, schema, onError })],
-    }) as ReturnType<typeof createStore<{ count: number }>> & PersistExtension<{ count: number }>;
+    });
 
     await new Promise<void>((resolve) => {
       s1.persist.onHydrated(() => resolve());
@@ -97,7 +97,7 @@ describe("@staet/persist parity features", () => {
 
     const s2 = createStore(() => ({ count: 5 }), {
       plugins: [persist({ name: "schema-test", storage, schema, onError, clearOnError: true })],
-    }) as ReturnType<typeof createStore<{ count: number }>> & PersistExtension<{ count: number }>;
+    });
 
     await new Promise<void>((resolve) => {
       s2.persist.onHydrated(() => resolve());
@@ -154,7 +154,9 @@ describe("@staet/persist parity features", () => {
       });
 
       tabA.set({ count: 99 });
-      await new Promise((r) => setTimeout(r, 10));
+      await new Promise((resolve) => {
+        setTimeout(resolve, 10);
+      });
 
       expect(tabB.count.get()).toBe(99);
       expect(writes).toHaveBeenCalledTimes(1); // no echo write from tabB

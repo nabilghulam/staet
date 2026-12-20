@@ -48,13 +48,17 @@ describe("@staet/persist", () => {
       },
     );
 
-    await new Promise((r) => setTimeout(r, 10));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
     expect(store.theme.get()).toBe("ocean");
     // Hydration MUST NOT echo back to dbSet!
     expect(dbSet).not.toHaveBeenCalled();
 
     store.theme.set("forest");
-    await new Promise((r) => setTimeout(r, 10));
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10);
+    });
     expect(dbSet).toHaveBeenCalledTimes(1);
     expect(dbSet).toHaveBeenCalledWith({ theme: "forest" }, { theme: "dark" });
   });
