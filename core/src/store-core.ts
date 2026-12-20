@@ -30,144 +30,60 @@ function addHook<H>(s: Set<H>, h: H): Unsubscribe {
   };
 }
 
-export function createStoreCore<T extends object, Mutative extends boolean = true>(
-  initialState: T,
-  options?: { id?: string; mutative?: Mutative },
-): StoreCore<T, Mutative> {
-  const id = options?.id ?? `staet-${++nextStoreId}`;
-  const mutative = options?.mutative ?? true;
-  let state = initialState;
-  const listeners = new Set<StateListener<T>>();
-  const beforeHooks = new Set<BeforeSetHook<T>>();
-  const afterHooks = new Set<AfterSetHook<T>>();
-  const mountHooks = new Set<() => void | Unsubscribe>();
-  const mountCleanups = new Set<() => void>();
-  const destroyHooks = new Set<() => void>();
-  const refs = new Map<PropertyKey, SidecarRef<unknown>>();
-  let mounted = false;
-
-  let cachedViewSource: T | undefined;
-  let cachedView: T | undefined;
-  let batchPrevState: T | undefined;
-  let hasBatchPrev = false;
-
-  const flushListeners = () => {
-    if (listeners.size === 0) {
-      hasBatchPrev = false;
-      batchPrevState = undefined;
-      return;
-    }
-    const prev = hasBatchPrev && batchPrevState !== undefined ? batchPrevState : state;
-    hasBatchPrev = false;
-    batchPrevState = undefined;
-    const current = getView();
-    for (const listener of listeners) {
-      listener(current, prev);
-    }
-  };
-
-  const getView = (): T => {
-    if (refs.size === 0) {
-      return state;
-    }
-    if (cachedViewSource === state && cachedView !== undefined) {
-      return cachedView;
-    }
-    const view: Record<PropertyKey, unknown> = Object.fromEntries(Object.entries(state));
-    for (const [key, refBox] of refs) {
-      view[key] = refBox;
-    }
-    cachedViewSource = state;
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- view is a shallow copy of T with sidecar refs
-    cachedView = view as T;
-    return cachedView;
-  };
-
-  const commit = (candidate: T, actionName?: string, silent = false): void => {
-    const prev = state;
-    let next = candidate;
-    for (const h of beforeHooks) {
-      const t = h(next, prev, actionName);
-      if (t !== undefined) {
-        next = t;
-      }
-    }
-    if (Object.is(next, prev)) {
-      return;
-    }
-    state = next;
-    cachedViewSource = cachedView = undefined;
-    if (silent) {
-      return;
-    }
-    for (const h of afterHooks) {
-      h(next, prev, actionName);
-    }
-    if (listeners.size) {
-      if (isBatching()) {
-        if (!hasBatchPrev) {
-          hasBatchPrev = true;
-          batchPrevState = prev;
-        }
-        scheduleFlush(flushListeners);
-      } else {
-        const cur = getView();
-        for (const l of listeners) {
-          l(cur, prev);
-        }
-      }
-    }
-  };
-
-  const set = (updater: StateUpdater<T, Mutative>, actionName?: string): void => {
-    const prevState = state;
-    let nextState: T;
-
-    if (typeof updater === "function") {
-      if (mutative) {
-        nextState = mutativeCreate(prevState, (draft) => {
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- mutative updater branch
-          const result = (updater as (d: unknown) => unknown)(draft);
-          if (result === undefined || result === draft) {
-            return;
-          }
-          if (isRawReturn(result)) {
-            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- RawReturnBox<T>
-            return result as RawReturnBox<T>;
-          }
-          const clean = unwrap(result);
-          if (isPlainRecord(clean)) {
-            void Object.assign(draft, clean);
-            return;
-          }
-          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- non-record return replaces T
-          return clean as T;
-        });
-      } else {
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- immutable updater branch
-        const result = (updater as (s: T) => unknown)(prevState);
-        if (result === undefined || Object.is(result, prevState)) {
+function computeNextState<T extends object, Mutative extends boolean>(
+  prevState: T,
+  updater: StateUpdater<T, Mutative>,
+  mutative: boolean,
+): { changed: boolean; next: T } {
+  if (typeof updater === "function") {
+    if (mutative) {
+      const next = mutativeCreate(prevState, (draft) => {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- mutative updater branch
+        const result = (updater as (d: unknown) => unknown)(draft);
+        if (result === undefined || result === draft) {
           return;
         }
+        if (isRawReturn(result)) {
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- RawReturnBox<T>
+          return result as RawReturnBox<T>;
+        }
         const clean = unwrap(result);
+        if (isPlainRecord(clean)) {
+          void Object.assign(draft, clean);
+          return;
+        }
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- non-record return replaces T
-        nextState = isPlainRecord(clean) ? { ...prevState, ...clean } : (clean as T);
-      }
-    } else {
-      const partial = unwrap(updater);
-      if (!isPlainRecord(partial)) {
-        return;
-      }
-      if (!Object.entries(partial).some(([k, v]) => !Object.is(Reflect.get(prevState, k), v))) {
-        return;
-      }
-      nextState = { ...prevState, ...partial };
+        return clean as T;
+      });
+      return { changed: true, next };
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- immutable updater branch
+    const result = (updater as (s: T) => unknown)(prevState);
+    if (result === undefined || Object.is(result, prevState)) {
+      return { changed: false, next: prevState };
+    }
+    const clean = unwrap(result);
+    return {
+      changed: true,
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- non-record return replaces T
+      next: isPlainRecord(clean) ? { ...prevState, ...clean } : (clean as T),
+    };
+  }
+  const partial = unwrap(updater);
+  if (!isPlainRecord(partial)) {
+    return { changed: false, next: prevState };
+  }
+  if (!Object.entries(partial).some(([k, v]) => !Object.is(Reflect.get(prevState, k), v))) {
+    return { changed: false, next: prevState };
+  }
+  return { changed: true, next: { ...prevState, ...partial } };
+}
 
-    commit(nextState, actionName);
-  };
-
-  const subscribe: StoreSubscribe<T> = (
+function createSubscribeFn<T extends object>(
+  listeners: Set<StateListener<T>>,
+  getView: () => T,
+): StoreSubscribe<T> {
+  return (
     arg1: StateListener<T> | ((state: T) => unknown),
     arg2?: { fireImmediately?: boolean } | ((value: unknown, prev: unknown) => void),
     arg3?: SubscribeOptions<unknown>,
@@ -197,6 +113,13 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
     }
     return addHook(listeners, listener);
   };
+}
+
+function createLifecycle() {
+  const mountHooks = new Set<() => void | Unsubscribe>();
+  const mountCleanups = new Set<() => void>();
+  const destroyHooks = new Set<() => void>();
+  let mounted = false;
 
   const unmount = (): void => {
     if (mounted) {
@@ -207,7 +130,6 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
       mountCleanups.clear();
     }
   };
-
   const runMount = (setup: () => void | Unsubscribe): void | Unsubscribe => {
     const c = setup();
     if (typeof c === "function") {
@@ -215,7 +137,6 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
     }
     return c;
   };
-
   const mount = (): Unsubscribe => {
     if (!mounted) {
       mounted = true;
@@ -225,7 +146,6 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
     }
     return unmount;
   };
-
   const onMount = (setup: () => void | Unsubscribe): Unsubscribe => {
     mountHooks.add(setup);
     const c = mounted ? runMount(setup) : undefined;
@@ -236,32 +156,140 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
       }
     };
   };
+  return {
+    mount,
+    onMount,
+    onDestroy: (h: () => void) => addHook(destroyHooks, h),
+    clearAll: (extra: Array<{ clear: () => void }>) => {
+      unmount();
+      for (const h of destroyHooks) {
+        h();
+      }
+      for (const s of [destroyHooks, mountHooks, ...extra]) {
+        s.clear();
+      }
+    },
+  };
+}
 
-  const core: StoreCore<T, Mutative> = {
+function buildView<T extends object>(state: T, refs: Map<PropertyKey, SidecarRef<unknown>>): T {
+  const view: Record<PropertyKey, unknown> = Object.fromEntries(Object.entries(state));
+  for (const [key, refBox] of refs) {
+    view[key] = refBox;
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- view is a shallow copy of T with sidecar refs
+  return view as T;
+}
+
+function applyBeforeHooks<T extends object>(
+  hooks: Set<BeforeSetHook<T>>,
+  candidate: T,
+  prev: T,
+  actionName?: string,
+): T {
+  let next = candidate;
+  for (const h of hooks) {
+    const t = h(next, prev, actionName);
+    if (t !== undefined) {
+      next = t;
+    }
+  }
+  return next;
+}
+
+export function createStoreCore<T extends object, Mutative extends boolean = true>(
+  initialState: T,
+  options?: { id?: string; mutative?: Mutative },
+): StoreCore<T, Mutative> {
+  const id = options?.id ?? `staet-${++nextStoreId}`;
+  const mutative = options?.mutative ?? true;
+  let state = initialState;
+  const listeners = new Set<StateListener<T>>();
+  const beforeHooks = new Set<BeforeSetHook<T>>();
+  const afterHooks = new Set<AfterSetHook<T>>();
+  const refs = new Map<PropertyKey, SidecarRef<unknown>>();
+  const lifecycle = createLifecycle();
+  let cachedViewSource: T | undefined;
+  let cachedView: T | undefined;
+  let batchPrevState: T | undefined;
+  let hasBatchPrev = false;
+
+  const getView = (): T => {
+    if (refs.size === 0) {
+      return state;
+    }
+    if (cachedViewSource === state && cachedView !== undefined) {
+      return cachedView;
+    }
+    cachedViewSource = state;
+    cachedView = buildView(state, refs);
+    return cachedView;
+  };
+  const flushListeners = () => {
+    const prev = hasBatchPrev && batchPrevState !== undefined ? batchPrevState : state;
+    hasBatchPrev = false;
+    batchPrevState = undefined;
+    if (listeners.size === 0) {
+      return;
+    }
+    const current = getView();
+    for (const listener of listeners) {
+      listener(current, prev);
+    }
+  };
+  const commit = (candidate: T, actionName?: string, silent = false): void => {
+    const prev = state;
+    const next = applyBeforeHooks(beforeHooks, candidate, prev, actionName);
+    if (Object.is(next, prev)) {
+      return;
+    }
+    state = next;
+    cachedViewSource = cachedView = undefined;
+    if (silent) {
+      return;
+    }
+    for (const h of afterHooks) {
+      h(next, prev, actionName);
+    }
+    if (listeners.size === 0) {
+      return;
+    }
+    if (isBatching()) {
+      if (!hasBatchPrev) {
+        hasBatchPrev = true;
+        batchPrevState = prev;
+      }
+      scheduleFlush(flushListeners);
+    } else {
+      const cur = getView();
+      for (const l of listeners) {
+        l(cur, prev);
+      }
+    }
+  };
+
+  return {
     id,
     mutative,
     get: getView,
     getRawState: () => state,
     getInitialState: () => initialState,
-    set,
-    setRaw: commit,
-    subscribe,
-    reset: () => commit(initialState, "reset"),
-    mount,
-    destroy: () => {
-      unmount();
-      for (const h of destroyHooks) {
-        h();
-      }
-      for (const s of [destroyHooks, mountHooks, beforeHooks, afterHooks, listeners]) {
-        s.clear();
+    set: (updater, actionName) => {
+      const res = computeNextState(state, updater, mutative);
+      if (res.changed) {
+        commit(res.next, actionName);
       }
     },
+    setRaw: commit,
+    subscribe: createSubscribeFn(listeners, getView),
+    reset: () => commit(initialState, "reset"),
+    mount: lifecycle.mount,
+    destroy: () => lifecycle.clearAll([beforeHooks, afterHooks, listeners]),
     batch,
     onBeforeSet: (h) => addHook(beforeHooks, h),
     onAfterSet: (h) => addHook(afterHooks, h),
-    onMount,
-    onDestroy: (h) => addHook(destroyHooks, h),
+    onMount: lifecycle.onMount,
+    onDestroy: lifecycle.onDestroy,
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- refs map stores SidecarRef<V> by key
     getRef: <V>(k: PropertyKey) => refs.get(k) as SidecarRef<V> | undefined,
     setRef: <V>(k: PropertyKey, b: SidecarRef<V>) => {
@@ -270,6 +298,4 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
       cachedViewSource = cachedView = undefined;
     },
   };
-
-  return core;
 }

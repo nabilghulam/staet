@@ -19,6 +19,86 @@ import {
   type Recipe,
 } from "./types";
 
+function createObjectTraps(
+  createChild: (value: unknown, owner: DraftState) => unknown,
+): ProxyHandler<DraftState> {
+  return {
+    get(s, prop, receiver) {
+      if (prop === DRAFT_STATE) {
+        return s;
+      }
+      const ex = s.d?.get(prop);
+      if (ex) {
+        return ex.x;
+      }
+      const target = latest(s);
+      const v: unknown =
+        typeof target === "object" && target !== null
+          ? Reflect.get(target, prop, receiver)
+          : undefined;
+      if (getDraftState(v) || getDraftType(v) === -1) {
+        return v;
+      }
+      const child = createChild(v, s);
+      const cs = getDraftState(child);
+      if (cs) {
+        (s.d ??= new Map()).set(prop, cs);
+      }
+      return child;
+    },
+    set(s, prop, v) {
+      const src = latest(s);
+      if (
+        typeof src === "object" &&
+        src !== null &&
+        Object.is(Reflect.get(src, prop), v) &&
+        (v !== undefined || prop in src)
+      ) {
+        return true;
+      }
+      markChanged(s);
+      trackAssigned(s, prop, v);
+      if (typeof s.c === "object" && s.c !== null) {
+        Reflect.set(s.c, prop, v);
+      }
+      return true;
+    },
+    deleteProperty(s, prop) {
+      const src = latest(s);
+      if (typeof src !== "object" || src === null || !(prop in src)) {
+        return true;
+      }
+      markChanged(s);
+      s.d?.delete(prop);
+      s.a?.delete(prop);
+      return typeof s.c === "object" && s.c !== null ? Reflect.deleteProperty(s.c, prop) : true;
+    },
+    has: (s, prop) => {
+      const src = latest(s);
+      return typeof src === "object" && src !== null && prop in src;
+    },
+    ownKeys: (s) => {
+      const src = latest(s);
+      return typeof src === "object" && src !== null ? Reflect.ownKeys(src) : [];
+    },
+    getOwnPropertyDescriptor(s, prop) {
+      const src = latest(s);
+      const desc =
+        typeof src === "object" && src !== null
+          ? Reflect.getOwnPropertyDescriptor(src, prop)
+          : undefined;
+      if (desc) {
+        desc.configurable = true;
+      }
+      return desc;
+    },
+    getPrototypeOf: (s) => {
+      const proto: unknown = Object.getPrototypeOf(s.b);
+      return typeof proto === "object" ? proto : null;
+    },
+  };
+}
+
 function createDraftProxy(
   base: unknown,
   parent: DraftState | undefined,
@@ -42,91 +122,12 @@ function createDraftProxy(
       /* assigned below */
     },
   };
-
   const createChild = (value: unknown, owner: DraftState) =>
     createDraftProxy(value, owner, revokers);
-
-  const handler: ProxyHandler<DraftState> =
+  const handler =
     type === DRAFT_MAP || type === DRAFT_SET
       ? createMapSetTraps(createChild)
-      : {
-          get(s, prop, receiver) {
-            if (prop === DRAFT_STATE) {
-              return s;
-            }
-            const ex = s.d?.get(prop);
-            if (ex) {
-              return ex.x;
-            }
-            const target = latest(s);
-            const v: unknown =
-              typeof target === "object" && target !== null
-                ? Reflect.get(target, prop, receiver)
-                : undefined;
-            if (getDraftState(v) || getDraftType(v) === -1) {
-              return v;
-            }
-            const child = createChild(v, s);
-            const cs = getDraftState(child);
-            if (cs) {
-              (s.d ??= new Map()).set(prop, cs);
-            }
-            return child;
-          },
-          set(s, prop, v) {
-            const src = latest(s);
-            if (
-              typeof src === "object" &&
-              src !== null &&
-              Object.is(Reflect.get(src, prop), v) &&
-              (v !== undefined || prop in src)
-            ) {
-              return true;
-            }
-            markChanged(s);
-            trackAssigned(s, prop, v);
-            if (typeof s.c === "object" && s.c !== null) {
-              Reflect.set(s.c, prop, v);
-            }
-            return true;
-          },
-          deleteProperty(s, prop) {
-            const src = latest(s);
-            if (typeof src !== "object" || src === null || !(prop in src)) {
-              return true;
-            }
-            markChanged(s);
-            s.d?.delete(prop);
-            s.a?.delete(prop);
-            return typeof s.c === "object" && s.c !== null
-              ? Reflect.deleteProperty(s.c, prop)
-              : true;
-          },
-          has: (s, prop) => {
-            const src = latest(s);
-            return typeof src === "object" && src !== null && prop in src;
-          },
-          ownKeys: (s) => {
-            const src = latest(s);
-            return typeof src === "object" && src !== null ? Reflect.ownKeys(src) : [];
-          },
-          getOwnPropertyDescriptor(s, prop) {
-            const src = latest(s);
-            const desc =
-              typeof src === "object" && src !== null
-                ? Reflect.getOwnPropertyDescriptor(src, prop)
-                : undefined;
-            if (desc) {
-              desc.configurable = true;
-            }
-            return desc;
-          },
-          getPrototypeOf: (s) => {
-            const proto: unknown = Object.getPrototypeOf(s.b);
-            return typeof proto === "object" ? proto : null;
-          },
-        };
-
+      : createObjectTraps(createChild);
   const { proxy, revoke } = Proxy.revocable(state, handler);
   state.x = proxy;
   state.r = revoke;
@@ -182,6 +183,47 @@ function finalizeObj(
   }
 }
 
+function isPropertyKey(value: unknown): value is PropertyKey {
+  return typeof value === "string" || typeof value === "number" || typeof value === "symbol";
+}
+
+function finalizeDraftDeps(s: DraftState, seen: Set<unknown>): void {
+  if (!s.d) {
+    return;
+  }
+  const c = s.c;
+  for (const [k, cs] of s.d) {
+    const fc = finalizeValue(cs.x, seen);
+    if (s.t === DRAFT_MAP && c instanceof Map) {
+      c.set(k, fc);
+    } else if (typeof c === "object" && c !== null && isPropertyKey(k)) {
+      Reflect.set(c, k, fc);
+    }
+  }
+}
+
+function finalizeDraftChildren(s: DraftState, seen: Set<unknown>): void {
+  finalizeDraftDeps(s, seen);
+  const c = s.c;
+  if (!s.a) {
+    return;
+  }
+  if (s.t === DRAFT_MAP && c instanceof Map) {
+    finalizeMapKeys(c, s.a, seen);
+  } else if (s.t === DRAFT_SET && c instanceof Set) {
+    finalizeSet(c, seen);
+  } else if (typeof c === "object" && c !== null) {
+    const keys: PropertyKey[] = [];
+    for (const k of s.a) {
+      if (isPropertyKey(k)) {
+        keys.push(k);
+      }
+    }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- c is a plain object or array draft copy
+    finalizeObj(c as Record<PropertyKey, unknown>, keys, seen);
+  }
+}
+
 function finalizeValue(value: unknown, seen: Set<unknown>): unknown {
   if (isRawReturn(value)) {
     return value.value;
@@ -192,38 +234,8 @@ function finalizeValue(value: unknown, seen: Set<unknown>): unknown {
       return s.m ? s.c : s.b;
     }
     s.f = true;
-    const c = s.c;
-    if (s.d) {
-      for (const [k, cs] of s.d) {
-        const fc = finalizeValue(cs.x, seen);
-        if (s.t === DRAFT_MAP && c instanceof Map) {
-          c.set(k, fc);
-        } else if (
-          typeof c === "object" &&
-          c !== null &&
-          (typeof k === "string" || typeof k === "number" || typeof k === "symbol")
-        ) {
-          Reflect.set(c, k, fc);
-        }
-      }
-    }
-    if (s.a) {
-      if (s.t === DRAFT_MAP && c instanceof Map) {
-        finalizeMapKeys(c, s.a, seen);
-      } else if (s.t === DRAFT_SET && c instanceof Set) {
-        finalizeSet(c, seen);
-      } else if (typeof c === "object" && c !== null) {
-        const keys: PropertyKey[] = [];
-        for (const k of s.a) {
-          if (typeof k === "string" || typeof k === "number" || typeof k === "symbol") {
-            keys.push(k);
-          }
-        }
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- c is a plain object or array draft copy
-        finalizeObj(c as Record<PropertyKey, unknown>, keys, seen);
-      }
-    }
-    return c;
+    finalizeDraftChildren(s, seen);
+    return s.c;
   }
   if (typeof value !== "object" || !value || seen.has(value)) {
     return value;
