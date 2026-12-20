@@ -1,3 +1,37 @@
+export function isThenable<T>(value: unknown): value is PromiseLike<T> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "then" in value &&
+    typeof value.then === "function"
+  );
+}
+
+export function stripFunctions<T extends object>(state: T): Partial<T> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(state)) {
+    if (typeof value !== "function") {
+      out[key] = value;
+    }
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- filtered own entries of T form Partial<T>
+  return out as Partial<T>;
+}
+
+const activeKeys = new Set<string>();
+
+export function trackKey(key: string): () => void {
+  if (
+    activeKeys.has(key) &&
+    typeof process !== "undefined" &&
+    process.env?.NODE_ENV !== "production"
+  ) {
+    console.warn(`[@staet/persist] duplicate key "${key}"`);
+  }
+  activeKeys.add(key);
+  return () => activeKeys.delete(key);
+}
+
 export interface StandardSchemaIssue {
   readonly message: string;
   readonly path?: ReadonlyArray<PropertyKey | { readonly key: PropertyKey }>;
