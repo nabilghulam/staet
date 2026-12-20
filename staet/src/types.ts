@@ -19,11 +19,13 @@ export type UnionToIntersection<U> = (U extends unknown ? (k: U) => void : never
   ? I
   : never;
 
+// oxlint-disable-next-line typescript/no-explicit-any -- plugin extension variance requires any
 export type InferPluginExtensions<Plugins extends ReadonlyArray<StorePlugin<any, any>>> =
   Plugins extends readonly []
     ? Record<never, never>
     : UnionToIntersection<
         {
+          // oxlint-disable-next-line typescript/no-explicit-any -- plugin extension variance requires any
           [K in keyof Plugins]: Plugins[K] extends StorePlugin<any, infer Ext> ? Ext : never;
         }[number]
       >;

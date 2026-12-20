@@ -57,7 +57,7 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
       batchPrevState = undefined;
       return;
     }
-    const prev = hasBatchPrev ? (batchPrevState as T) : state;
+    const prev = hasBatchPrev && batchPrevState !== undefined ? batchPrevState : state;
     hasBatchPrev = false;
     batchPrevState = undefined;
     const current = getView();
@@ -73,11 +73,12 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
     if (cachedViewSource === state && cachedView !== undefined) {
       return cachedView;
     }
-    const view: Record<PropertyKey, unknown> = { ...(state as Record<PropertyKey, unknown>) };
+    const view: Record<PropertyKey, unknown> = Object.fromEntries(Object.entries(state));
     for (const [key, refBox] of refs) {
       view[key] = refBox;
     }
     cachedViewSource = state;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- view is a shallow copy of T with sidecar refs
     cachedView = view as T;
     return cachedView;
   };
@@ -125,26 +126,31 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
     if (typeof updater === "function") {
       if (mutative) {
         nextState = mutativeCreate(prevState, (draft) => {
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- mutative updater branch
           const result = (updater as (d: unknown) => unknown)(draft);
           if (result === undefined || result === draft) {
             return;
           }
           if (isRawReturn(result)) {
+            // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- RawReturnBox<T>
             return result as RawReturnBox<T>;
           }
           const clean = unwrap(result);
           if (isPlainRecord(clean)) {
-            Object.assign(draft as Record<string, unknown>, clean);
+            void Object.assign(draft, clean);
             return;
           }
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- non-record return replaces T
           return clean as T;
         });
       } else {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- immutable updater branch
         const result = (updater as (s: T) => unknown)(prevState);
         if (result === undefined || Object.is(result, prevState)) {
           return;
         }
         const clean = unwrap(result);
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- non-record return replaces T
         nextState = isPlainRecord(clean) ? { ...prevState, ...clean } : (clean as T);
       }
     } else {
@@ -152,9 +158,7 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
       if (!isPlainRecord(partial)) {
         return;
       }
-      const prevRec = prevState as Record<string, unknown>;
-      const partRec = partial as Record<string, unknown>;
-      if (!Object.keys(partRec).some((k) => !Object.is(prevRec[k], partRec[k]))) {
+      if (!Object.entries(partial).some(([k, v]) => !Object.is(Reflect.get(prevState, k), v))) {
         return;
       }
       nextState = { ...prevState, ...partial };
@@ -169,6 +173,7 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
     arg3?: SubscribeOptions<unknown>,
   ): Unsubscribe => {
     if (typeof arg2 === "function") {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- subscribe overload 2 has selector as arg1
       const selector = arg1 as (state: T) => unknown;
       const listener = arg2;
       const equalityFn = arg3?.equalityFn ?? Object.is;
@@ -257,8 +262,10 @@ export function createStoreCore<T extends object, Mutative extends boolean = tru
     onAfterSet: (h) => addHook(afterHooks, h),
     onMount,
     onDestroy: (h) => addHook(destroyHooks, h),
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- refs map stores SidecarRef<V> by key
     getRef: <V>(k: PropertyKey) => refs.get(k) as SidecarRef<V> | undefined,
     setRef: <V>(k: PropertyKey, b: SidecarRef<V>) => {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- refs map stores SidecarRef<unknown>
       refs.set(k, b as SidecarRef<unknown>);
       cachedViewSource = cachedView = undefined;
     },

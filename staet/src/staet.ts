@@ -22,8 +22,9 @@ export function staet<T extends object>(
   const compDefs: Array<[(state: T) => object, Array<string>]> = [];
   const effDefs: Array<(store: StaetStore<T, true>) => object> = [];
 
-  const getActiveCore = (fb: StoreCore<T, true>): StoreCore<T, boolean> => {
+  const useActiveCore = (fb: StoreCore<T, true>): StoreCore<T, boolean> => {
     const sc = useContext(StoreContext);
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- StoreCore<T, true> widens to StoreCore<T, boolean>
     return (useProviderContext && sc ? sc[SUBSTORE_SYMBOL].core : fb) as unknown as StoreCore<
       T,
       boolean
@@ -38,6 +39,7 @@ export function staet<T extends object>(
       eq?: EqualityFn<unknown>,
     ) =>
       useStorePath(
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- makeHooks erases T to Record<string, unknown>
         resolve(c as unknown as StoreCore<T, true>) as unknown as StoreCore<
           Record<string, unknown>,
           boolean
@@ -57,6 +59,7 @@ export function staet<T extends object>(
         k: string,
       ) =>
       () => {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- makeHooks erases T to Record<string, unknown>
         const c = resolve(getCore() as unknown as StoreCore<T, true>) as unknown as StoreCore<
           Record<string, unknown>,
           boolean
@@ -70,6 +73,7 @@ export function staet<T extends object>(
     resolve: () => StoreCore<T, boolean>,
     isRoot: boolean,
   ): StaetStore<T, true> {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- StoreCore<T, true> widens to StoreCore<T, boolean>
     const core = v[SUBSTORE_SYMBOL].core as unknown as StoreCore<T, boolean>;
     let eff: Record<string, unknown> | undefined;
 
@@ -79,13 +83,14 @@ export function staet<T extends object>(
       }
     }
 
-    const proxy = new Proxy(v as unknown as object, {
+    const proxy = new Proxy(v, {
       get(target, prop, receiver) {
         if (prop === "use") {
           return (sel?: (s: T) => unknown, eq?: EqualityFn<unknown>) =>
             useStoreRoot(resolve(), tracked, sel, eq);
         }
         if (prop === "useStore") {
+          // oxlint-disable-next-line react-hooks/rules-of-hooks -- useProviderContext is a static store config flag
           return () => (isRoot && useProviderContext ? (useContext(StoreContext) ?? proxy) : proxy);
         }
         if (prop === "Provider") {
@@ -111,7 +116,10 @@ export function staet<T extends object>(
               if (isRoot) {
                 effDefs.push(fn);
               }
-              eff = fn(proxy as unknown as StaetStore<T, true>) as Record<string, unknown>;
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- proxy implements StaetStore<T, true>
+              const effResult = fn(proxy as unknown as StaetStore<T, true>);
+              eff = Object.fromEntries(Object.entries(effResult));
+              // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- effResult has type E
               v.effects(() => eff as E);
               return proxy;
             })
@@ -123,27 +131,33 @@ export function staet<T extends object>(
 
     if (!isRoot) {
       for (const fn of effDefs) {
-        eff = fn(proxy as unknown as StaetStore<T, true>) as Record<string, unknown>;
-        v.effects(() => eff as object);
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- proxy implements StaetStore<T, true>
+        eff = Object.fromEntries(Object.entries(fn(proxy as unknown as StaetStore<T, true>)));
+        v.effects(() => eff ?? {});
       }
     }
 
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- proxy implements StaetStore<T, true>
     return proxy as unknown as StaetStore<T, true>;
   }
 
-  const rootV = createStore(creator, config, makeHooks(getActiveCore));
+  const rootV = createStore(creator, config, makeHooks(useActiveCore));
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- SUBSTORE_SYMBOL core has type StoreCore<T, true>
   const rootCore = rootV[SUBSTORE_SYMBOL].core as unknown as StoreCore<T, true>;
-  const root = wrap(rootV, () => getActiveCore(rootCore), true);
+  const root = wrap(rootV, () => useActiveCore(rootCore), true);
 
   function Provider(props: StaetProviderProps<T>) {
     const [scoped] = useState(() => {
       const sv = createStore(
         creator,
         { ...config, scopeKey: props.scopeKey, isolateSubstores: true },
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- StoreCore<T, true> widens to StoreCore<T, boolean>
         makeHooks((c) => c as unknown as StoreCore<T, boolean>),
       );
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- StoreCore<T, true> widens to StoreCore<T, boolean>
       const sc = sv[SUBSTORE_SYMBOL].core as unknown as StoreCore<T, boolean>;
       if (props.initialValue) {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Partial<UnwrapState<T>> assignable to set
         sc.set(props.initialValue as never, "provider:init");
       }
       return wrap(sv, () => sc, false);
@@ -151,6 +165,7 @@ export function staet<T extends object>(
 
     useEffect(() => {
       if (props.value) {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Partial<UnwrapState<T>> assignable to set
         scoped.set(props.value as never, "provider:value");
       }
     }, [props.value, scoped]);

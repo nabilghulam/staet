@@ -30,9 +30,10 @@ export function useTrackedStore<T>(
     const ref = stateRef.current;
     if (
       ref?.hasCommitted &&
+      ref.lastSnapshot !== undefined &&
       !isChanged(ref.lastSnapshot, next, ref.committedAffected, new WeakMap())
     ) {
-      return ref.lastSnapshot as T;
+      return ref.lastSnapshot;
     }
     return next;
   }, [getSnapshot]);
@@ -54,6 +55,7 @@ export function useTrackedStore<T>(
     }
   });
 
+  // oxlint-disable-next-line react/refs -- proxyCache is a stable WeakMap initialized once for render-phase proxy memoization
   return createProxy(snapshot, renderAffected, stateRef.current.proxyCache);
 }
 

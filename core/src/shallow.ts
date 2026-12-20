@@ -34,7 +34,5 @@ export function shallowEqual<T>(a: T, b: T): boolean {
   if (ka.length !== Object.keys(b).length) {
     return false;
   }
-  const ra = a as Record<string, unknown>;
-  const rb = b as Record<string, unknown>;
-  return ka.every((k) => Object.hasOwn(rb, k) && Object.is(ra[k], rb[k]));
+  return ka.every((k) => Object.hasOwn(b, k) && Object.is(Reflect.get(a, k), Reflect.get(b, k)));
 }

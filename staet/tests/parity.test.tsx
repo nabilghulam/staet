@@ -22,6 +22,7 @@ describe("staet parity features", () => {
       return createElement("div", null, `${root.count}-${count}-${name}`);
     }
 
+    // oxlint-disable-next-line typescript/no-unsafe-assignment, typescript/no-unsafe-call -- @types/react-dom is not installed in this workspace
     const html = renderToString(createElement(View));
     expect(html).toBe("<div>0-0-init</div>");
   });

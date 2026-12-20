@@ -30,6 +30,7 @@ function stripFunctions<T extends object>(state: T): Partial<T> {
       out[key] = value;
     }
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- filtered own entries of T form Partial<T>
   return out as Partial<T>;
 }
 
@@ -47,6 +48,7 @@ export function history<T extends object, Snapshot = Partial<T>>(
     name: "history",
     setup(ctx) {
       const limit = options?.limit ?? 100;
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- default Snapshot = Partial<T> matches stripFunctions
       const partialize = (options?.partialize ?? stripFunctions) as (state: T) => Snapshot;
       const equalityFn: EqualityFn<Snapshot> = options?.equalityFn ?? shallowEqual;
 
@@ -72,7 +74,7 @@ export function history<T extends object, Snapshot = Partial<T>>(
           const base = ctx.core.getRawState();
           const next =
             typeof snapshot === "object" && snapshot !== null
-              ? ({ ...base, ...(snapshot as Partial<T>) } as T)
+              ? Object.assign({}, base, snapshot)
               : base;
           ctx.core.setRaw(next, action);
           currentSnapshot = snapshot;
@@ -112,8 +114,12 @@ export function history<T extends object, Snapshot = Partial<T>>(
             }
             let target = currentSnapshot;
             for (let i = 0; i < count; i += 1) {
+              const popped = past.pop();
+              if (popped === undefined) {
+                break;
+              }
               future.push(target);
-              target = past.pop() as Snapshot;
+              target = popped;
             }
             applySnapshot(target, "history:undo");
           },
@@ -124,8 +130,12 @@ export function history<T extends object, Snapshot = Partial<T>>(
             }
             let target = currentSnapshot;
             for (let i = 0; i < count; i += 1) {
+              const popped = future.pop();
+              if (popped === undefined) {
+                break;
+              }
               past.push(target);
-              target = future.pop() as Snapshot;
+              target = popped;
             }
             applySnapshot(target, "history:redo");
           },

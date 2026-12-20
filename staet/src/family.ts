@@ -17,11 +17,14 @@ export interface StoreFamily<Param, Store, Key extends PropertyKey = PropertyKey
 }
 
 function destroyStore(store: unknown): void {
-  if (store !== null && typeof store === "object" && "destroy" in store) {
-    const fn = (store as Destroyable).destroy;
-    if (typeof fn === "function") {
-      fn();
-    }
+  if (
+    store !== null &&
+    typeof store === "object" &&
+    "destroy" in store &&
+    typeof store.destroy === "function"
+  ) {
+    // oxlint-disable-next-line typescript/no-unsafe-call -- checked typeof store.destroy === "function"
+    store.destroy();
   }
 }
 
@@ -33,10 +36,12 @@ export function storeFamily<
   factory: (param: Param) => Store,
   options?: StoreFamilyOptions<Param, Key>,
 ): StoreFamily<Param, Store, Key> {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- default Key = Param when Param extends PropertyKey
   const keyOf = options?.keyOf ?? ((param: Param) => param as unknown as Key);
   const maxSize = options?.maxSize;
   const cache = new Map<Key, Store>();
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- StoreFamily attaches methods to callable
   const family = ((param: Param): Store => {
     const key = keyOf(param);
     const existing = cache.get(key);

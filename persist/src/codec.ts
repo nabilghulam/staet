@@ -38,12 +38,11 @@ function encodeValue(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(encodeValue);
   }
-  const record = value as Record<string, unknown>;
   const out: Record<string, unknown> = {};
-  for (const key of Object.keys(record)) {
-    out[key] = encodeValue(record[key]);
+  for (const [key, entryValue] of Object.entries(value)) {
+    out[key] = encodeValue(entryValue);
   }
-  if (Object.hasOwn(record, TAG)) {
+  if (Object.hasOwn(value, TAG)) {
     return { [TAG]: "E", v: out };
   }
   return out;
@@ -56,36 +55,40 @@ function decodeValue(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(decodeValue);
   }
-  const record = value as Record<string, unknown>;
-  const tag = record[TAG];
+  const tag: unknown = Reflect.get(value, TAG);
   if (typeof tag === "string") {
+    const v: unknown = Reflect.get(value, "v");
+    const s: unknown = Reflect.get(value, "s");
+    const f: unknown = Reflect.get(value, "f");
     if (tag === "U") {
       return undefined;
     }
-    if (tag === "B" && typeof record.v === "string") {
-      return BigInt(record.v);
+    if (tag === "B" && typeof v === "string") {
+      return BigInt(v);
     }
-    if (tag === "D" && typeof record.v === "string") {
-      return new Date(record.v);
+    if (tag === "D" && typeof v === "string") {
+      return new Date(v);
     }
-    if (tag === "R" && typeof record.s === "string" && typeof record.f === "string") {
-      return new RegExp(record.s, record.f);
+    if (tag === "R" && typeof s === "string" && typeof f === "string") {
+      return new RegExp(s, f);
     }
-    if (tag === "M" && Array.isArray(record.v)) {
+    if (tag === "M" && Array.isArray(v)) {
       return new Map(
-        (record.v as Array<[unknown, unknown]>).map(([k, v]) => [decodeValue(k), decodeValue(v)]),
+        v
+          .filter((entry): entry is [unknown, unknown] => Array.isArray(entry) && entry.length >= 2)
+          .map(([k, item]) => [decodeValue(k), decodeValue(item)]),
       );
     }
-    if (tag === "S" && Array.isArray(record.v)) {
-      return new Set(record.v.map(decodeValue));
+    if (tag === "S" && Array.isArray(v)) {
+      return new Set(v.map(decodeValue));
     }
-    if (tag === "E" && typeof record.v === "object" && record.v !== null) {
-      return record.v;
+    if (tag === "E" && typeof v === "object" && v !== null) {
+      return v;
     }
   }
   const out: Record<string, unknown> = {};
-  for (const key of Object.keys(record)) {
-    out[key] = decodeValue(record[key]);
+  for (const [key, entryValue] of Object.entries(value)) {
+    out[key] = decodeValue(entryValue);
   }
   return out;
 }

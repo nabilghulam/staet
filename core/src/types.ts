@@ -90,6 +90,7 @@ export interface StoreConfig<T extends object = object> {
   id?: string;
   scopeKey?: string;
   mutative?: boolean;
+  // oxlint-disable-next-line typescript/no-explicit-any -- plugin extension variance requires any
   plugins?: ReadonlyArray<StorePlugin<NoInfer<T>, any>>;
   isolateSubstores?: boolean;
 }

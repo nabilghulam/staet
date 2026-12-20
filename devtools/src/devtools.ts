@@ -54,6 +54,15 @@ function serializeForDevtools(value: unknown, seen = new WeakSet<object>()): unk
   return out;
 }
 
+function isReduxDevToolsExtension(value: unknown): value is ReduxDevToolsExtension {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "connect" in value &&
+    typeof value.connect === "function"
+  );
+}
+
 export function devtools<T extends object>(options?: DevtoolsOptions): StorePlugin<T> {
   return definePlugin<T>({
     name: "devtools",
@@ -61,12 +70,11 @@ export function devtools<T extends object>(options?: DevtoolsOptions): StorePlug
       if (options?.enabled === false) {
         return;
       }
-      const ext = (
-        globalThis as unknown as { __REDUX_DEVTOOLS_EXTENSION__?: ReduxDevToolsExtension }
-      ).__REDUX_DEVTOOLS_EXTENSION__;
-      if (!ext) {
+      const rawExt: unknown = Reflect.get(globalThis, "__REDUX_DEVTOOLS_EXTENSION__");
+      if (!isReduxDevToolsExtension(rawExt)) {
         return;
       }
+      const ext = rawExt;
 
       const baseName = options?.name ?? ctx.id;
       const connection = ext.connect({
@@ -106,8 +114,10 @@ export function devtools<T extends object>(options?: DevtoolsOptions): StorePlug
         ) {
           ignoringTimeTravel = true;
           try {
-            const parsed = JSON.parse(message.state) as Partial<T>;
-            ctx.core.setRaw({ ...ctx.core.getRawState(), ...parsed } as T, "devtools:jump");
+            const parsed: unknown = JSON.parse(message.state);
+            if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+              ctx.core.setRaw({ ...ctx.core.getRawState(), ...parsed }, "devtools:jump");
+            }
           } finally {
             ignoringTimeTravel = false;
           }

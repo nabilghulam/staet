@@ -24,7 +24,7 @@ describe("@staet/mutative", () => {
   it("returns the exact base reference on no-op recipes", () => {
     const base = { count: 1, nested: { a: "x" } };
     const next = create(base, (draft) => {
-      draft.nested.a;
+      const _a = draft.nested.a;
       draft.count = 1;
     });
     expect(next).toBe(base);

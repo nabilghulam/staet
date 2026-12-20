@@ -58,7 +58,11 @@ function createDraftProxy(
             if (ex) {
               return ex.x;
             }
-            const v = Reflect.get(latest(s) as Record<PropertyKey, unknown>, prop, receiver);
+            const target = latest(s);
+            const v: unknown =
+              typeof target === "object" && target !== null
+                ? Reflect.get(target, prop, receiver)
+                : undefined;
             if (getDraftState(v) || getDraftType(v) === -1) {
               return v;
             }
@@ -70,34 +74,57 @@ function createDraftProxy(
             return child;
           },
           set(s, prop, v) {
-            const src = latest(s) as Record<PropertyKey, unknown>;
-            if (Object.is(src[prop], v) && (v !== undefined || prop in src)) {
+            const src = latest(s);
+            if (
+              typeof src === "object" &&
+              src !== null &&
+              Object.is(Reflect.get(src, prop), v) &&
+              (v !== undefined || prop in src)
+            ) {
               return true;
             }
             markChanged(s);
             trackAssigned(s, prop, v);
-            (s.c as Record<PropertyKey, unknown>)[prop] = v;
+            if (typeof s.c === "object" && s.c !== null) {
+              Reflect.set(s.c, prop, v);
+            }
             return true;
           },
           deleteProperty(s, prop) {
-            if (!(prop in (latest(s) as object))) {
+            const src = latest(s);
+            if (typeof src !== "object" || src === null || !(prop in src)) {
               return true;
             }
             markChanged(s);
             s.d?.delete(prop);
             s.a?.delete(prop);
-            return Reflect.deleteProperty(s.c as object, prop);
+            return typeof s.c === "object" && s.c !== null
+              ? Reflect.deleteProperty(s.c, prop)
+              : true;
           },
-          has: (s, prop) => prop in (latest(s) as object),
-          ownKeys: (s) => Reflect.ownKeys(latest(s) as object),
+          has: (s, prop) => {
+            const src = latest(s);
+            return typeof src === "object" && src !== null && prop in src;
+          },
+          ownKeys: (s) => {
+            const src = latest(s);
+            return typeof src === "object" && src !== null ? Reflect.ownKeys(src) : [];
+          },
           getOwnPropertyDescriptor(s, prop) {
-            const desc = Reflect.getOwnPropertyDescriptor(latest(s) as object, prop);
+            const src = latest(s);
+            const desc =
+              typeof src === "object" && src !== null
+                ? Reflect.getOwnPropertyDescriptor(src, prop)
+                : undefined;
             if (desc) {
               desc.configurable = true;
             }
             return desc;
           },
-          getPrototypeOf: (s) => Object.getPrototypeOf(s.b) as object | null,
+          getPrototypeOf: (s) => {
+            const proto: unknown = Object.getPrototypeOf(s.b);
+            return typeof proto === "object" ? proto : null;
+          },
         };
 
   const { proxy, revoke } = Proxy.revocable(state, handler);
@@ -169,20 +196,31 @@ function finalizeValue(value: unknown, seen: Set<unknown>): unknown {
     if (s.d) {
       for (const [k, cs] of s.d) {
         const fc = finalizeValue(cs.x, seen);
-        if (s.t === DRAFT_MAP) {
-          (c as Map<unknown, unknown>).set(k, fc);
-        } else {
-          (c as Record<PropertyKey, unknown>)[k as PropertyKey] = fc;
+        if (s.t === DRAFT_MAP && c instanceof Map) {
+          c.set(k, fc);
+        } else if (
+          typeof c === "object" &&
+          c !== null &&
+          (typeof k === "string" || typeof k === "number" || typeof k === "symbol")
+        ) {
+          Reflect.set(c, k, fc);
         }
       }
     }
     if (s.a) {
-      if (s.t === DRAFT_MAP) {
-        finalizeMapKeys(c as Map<unknown, unknown>, s.a, seen);
-      } else if (s.t === DRAFT_SET) {
-        finalizeSet(c as Set<unknown>, seen);
-      } else {
-        finalizeObj(c as Record<PropertyKey, unknown>, s.a as Iterable<PropertyKey>, seen);
+      if (s.t === DRAFT_MAP && c instanceof Map) {
+        finalizeMapKeys(c, s.a, seen);
+      } else if (s.t === DRAFT_SET && c instanceof Set) {
+        finalizeSet(c, seen);
+      } else if (typeof c === "object" && c !== null) {
+        const keys: PropertyKey[] = [];
+        for (const k of s.a) {
+          if (typeof k === "string" || typeof k === "number" || typeof k === "symbol") {
+            keys.push(k);
+          }
+        }
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- c is a plain object or array draft copy
+        finalizeObj(c as Record<PropertyKey, unknown>, keys, seen);
       }
     }
     return c;
@@ -220,10 +258,14 @@ function snapshotDraft(value: unknown): unknown {
   if (s.d) {
     for (const [k, cs] of s.d) {
       const snap = snapshotDraft(cs.x);
-      if (s.t === DRAFT_MAP) {
-        (copy as Map<unknown, unknown>).set(k, snap);
-      } else {
-        (copy as Record<PropertyKey, unknown>)[k as PropertyKey] = snap;
+      if (s.t === DRAFT_MAP && copy instanceof Map) {
+        copy.set(k, snap);
+      } else if (
+        typeof copy === "object" &&
+        copy !== null &&
+        (typeof k === "string" || typeof k === "number" || typeof k === "symbol")
+      ) {
+        Reflect.set(copy, k, snap);
       }
     }
   }
@@ -232,21 +274,26 @@ function snapshotDraft(value: unknown): unknown {
 
 export function create<T>(base: T, recipe: Recipe<T>): T {
   if (getDraftType(base) === -1) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- primitive/non-draftable base passes directly to recipe
     const result = recipe(base as never);
     if (result === undefined) {
       return base;
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- recipe return value has type T
     return (isRawReturn(result) ? result.value : result) as T;
   }
 
   const revokers: Array<() => void> = [];
   const rootProxy = createDraftProxy(base, undefined, revokers);
   try {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- generic Draft<T> proxy boundary
     const result = recipe(rootProxy as never);
     const seen = new Set<unknown>();
     if (result === undefined || result === rootProxy) {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- finalized draft preserves type T
       return finalizeValue(rootProxy, seen) as T;
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- finalized recipe result preserves type T
     return finalizeValue(result, seen) as T;
   } finally {
     for (let i = revokers.length - 1; i >= 0; i -= 1) {
@@ -265,9 +312,11 @@ export function isDraft(value: unknown): boolean {
 
 export function original<T>(value: T): T | undefined {
   const state = getDraftState(value);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DraftState.b stores the original value of type T
   return state ? (state.b as T) : undefined;
 }
 
 export function current<T>(value: T): T {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- snapshotDraft preserves type T
   return snapshotDraft(value) as T;
 }

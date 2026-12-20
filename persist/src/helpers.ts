@@ -30,7 +30,10 @@ export async function validateWithSchema<T>(
     (error as Error & { issues?: ReadonlyArray<StandardSchemaIssue> }).issues = result.issues;
     return { ok: false, error };
   }
-  return { ok: true, value: (result as { value: T }).value };
+  if ("issues" in result && result.issues) {
+    return { ok: false, error: new Error("Schema validation failed") };
+  }
+  return { ok: true, value: result.value };
 }
 
 export interface CrossTabSync {
@@ -44,18 +47,26 @@ export function createCrossTabSync(name: string, onRemote: (raw: string) => void
   const senderId = `${Date.now()}-${++senderSeq}-${Math.random().toString(36).slice(2)}`;
   if (typeof BroadcastChannel !== "undefined") {
     const channel = new BroadcastChannel(`staet:persist:${name}`);
-    const onMessage = (event: MessageEvent<{ senderId?: string; raw?: string }>) => {
-      if (event.data && event.data.senderId !== senderId && typeof event.data.raw === "string") {
-        onRemote(event.data.raw);
+    channel.addEventListener("message", (event) => {
+      if (event instanceof MessageEvent) {
+        const data: unknown = event.data;
+        if (
+          typeof data === "object" &&
+          data !== null &&
+          "senderId" in data &&
+          "raw" in data &&
+          data.senderId !== senderId &&
+          typeof data.raw === "string"
+        ) {
+          onRemote(data.raw);
+        }
       }
-    };
-    channel.addEventListener("message", onMessage as EventListener);
+    });
     return {
       broadcast: (raw) => {
         channel.postMessage({ senderId, raw });
       },
       destroy: () => {
-        channel.removeEventListener("message", onMessage as EventListener);
         channel.close();
       },
     };

@@ -25,7 +25,8 @@ export function getUntracked<T>(obj: T): T | null {
   if (typeof obj !== "object" || obj === null) {
     return null;
   }
-  const target = (obj as Record<symbol, unknown>)[UNTRACKED_SYMBOL];
+  const target: unknown = Reflect.get(obj, UNTRACKED_SYMBOL);
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- UNTRACKED_SYMBOL stores the unwrapped target of type T
   return (target as T | undefined) ?? null;
 }
 
@@ -47,6 +48,7 @@ export function createProxy<T>(obj: T, affected: AffectedMap, proxyCache?: Proxy
     const byAffected = proxyCache.get(target);
     const cached = byAffected?.get(affected);
     if (cached) {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- proxyCache stores Proxy<T> keyed by target and affected map
       return cached as T;
     }
   }
@@ -83,5 +85,6 @@ export function createProxy<T>(obj: T, affected: AffectedMap, proxyCache?: Proxy
     }
     byAffected.set(affected, proxy);
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Proxy wraps target of type T
   return proxy as T;
 }

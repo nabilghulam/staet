@@ -3,11 +3,11 @@ import type { StoreCore, Unsubscribe, ValueUpdater } from "./types";
 
 export function readPath(root: unknown, path: ReadonlyArray<string>): unknown {
   let current = root;
-  for (let i = 0; i < path.length; i += 1) {
+  for (const segment of path) {
     if (typeof current !== "object" || current === null) {
       return undefined;
     }
-    current = (current as Record<string, unknown>)[path[i] as string];
+    current = Reflect.get(current, segment);
   }
   return current;
 }
@@ -17,16 +17,16 @@ function writePathImmutable(
   path: ReadonlyArray<string>,
   value: unknown,
 ): Record<string, unknown> {
-  if (path.length === 0) {
-    return value as Record<string, unknown>;
+  const key = path[0];
+  if (key === undefined) {
+    return typeof value === "object" && value !== null ? { ...value } : {};
   }
-  const key = path[0] as string;
   if (path.length === 1) {
     return { ...root, [key]: value };
   }
   const child = root[key];
   const nextChild = writePathImmutable(
-    typeof child === "object" && child !== null ? (child as Record<string, unknown>) : {},
+    typeof child === "object" && child !== null ? { ...child } : {},
     path.slice(1),
     value,
   );
@@ -44,39 +44,51 @@ export function setPathValue<T extends object, Mutative extends boolean>(
   actionName = `set:${path.join(".")}`,
 ): void {
   if (typeof updater === "function") {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- ValueUpdater function branch
+    const updateFn = updater as (v: unknown) => unknown;
     if (core.mutative) {
       core.set(
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- mutative draft updater boundary
         ((draft: Record<string, unknown>) => {
-          let p = draft;
+          let p: object = draft;
           for (let i = 0; i < path.length - 1; i += 1) {
-            const n = p[path[i] as string];
-            if (typeof n !== "object" || !n) {
+            const seg = path[i];
+            if (seg === undefined) {
               return;
             }
-            p = n as Record<string, unknown>;
+            const n: unknown = Reflect.get(p, seg);
+            if (typeof n !== "object" || n === null) {
+              return;
+            }
+            p = n;
           }
-          const k = path.at(-1) as string;
-          const cur = p[k];
-          const res = (updater as (v: unknown) => unknown)(cur);
+          const k = path.at(-1);
+          if (k === undefined) {
+            return;
+          }
+          const cur: unknown = Reflect.get(p, k);
+          const res = updateFn(cur);
           if (res !== undefined && res !== cur) {
-            p[k] = unwrap(res);
+            Reflect.set(p, k, unwrap(res));
           }
         }) as never,
         actionName,
       );
       return;
     }
-    const raw = core.getRawState() as Record<string, unknown>;
+    const raw: Record<string, unknown> = Object.fromEntries(Object.entries(core.getRawState()));
     const cur = readPath(raw, path);
-    const next = (updater as (v: unknown) => unknown)(cur);
+    const next = updateFn(cur);
     if (!Object.is(next, cur)) {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- writePathImmutable preserves T shape
       core.setRaw(writePathImmutable(raw, path, unwrap(next)) as T, actionName);
     }
     return;
   }
-  const raw = core.getRawState() as Record<string, unknown>;
+  const raw: Record<string, unknown> = Object.fromEntries(Object.entries(core.getRawState()));
   const clean = unwrap(updater);
   if (!Object.is(readPath(raw, path), clean)) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- writePathImmutable preserves T shape
     core.setRaw(writePathImmutable(raw, path, clean) as T, actionName);
   }
 }

@@ -41,7 +41,11 @@ export function getDraftState(value: unknown): DraftState | undefined {
   if (typeof value !== "object" || value === null) {
     return undefined;
   }
-  return (value as Record<symbol, DraftState | undefined>)[DRAFT_STATE];
+  const raw: unknown = Reflect.get(value, DRAFT_STATE);
+  return typeof raw === "object" && raw !== null && "t" in raw && "b" in raw
+    ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- DRAFT_STATE symbol stores DraftState
+      (raw as DraftState)
+    : undefined;
 }
 
 export function isRawReturn(value: unknown): value is RawReturnBox<unknown> {
@@ -52,16 +56,34 @@ export function latest(s: DraftState): unknown {
   return s.m ? s.c : s.b;
 }
 
+function asMap(value: unknown): Map<unknown, unknown> {
+  if (!(value instanceof Map)) {
+    throw new TypeError("Expected Map");
+  }
+  return value;
+}
+
+function asSet(value: unknown): Set<unknown> {
+  if (!(value instanceof Set)) {
+    throw new TypeError("Expected Set");
+  }
+  return value;
+}
+
 export function shallowCopy(s: DraftState): unknown {
   const { b, t } = s;
-  if (t === DRAFT_ARRAY) {
-    return (b as Array<unknown>).slice();
+  if (t === DRAFT_ARRAY && Array.isArray(b)) {
+    return b.slice();
   }
   if (t === DRAFT_OBJECT) {
-    const copy = Object.getPrototypeOf(b) === null ? Object.create(null) : {};
+    const copy: Record<PropertyKey, unknown> =
+      Object.getPrototypeOf(b) === null
+        ? // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- Object.create(null) creates a null-prototype record
+          (Object.create(null) as Record<PropertyKey, unknown>)
+        : {};
     return Object.assign(copy, b);
   }
-  return t === DRAFT_MAP ? new Map(b as Map<unknown, unknown>) : new Set(b as Set<unknown>);
+  return t === DRAFT_MAP ? new Map(asMap(b)) : new Set(asSet(b));
 }
 
 export function markChanged(s: DraftState): void {
@@ -97,8 +119,8 @@ export function createMapSetTraps(
       if (prop === DRAFT_STATE) {
         return s;
       }
-      const target = latest(s) as Map<unknown, unknown> | Set<unknown>;
-      if (prop === "size") {
+      const target = latest(s);
+      if (prop === "size" && (target instanceof Map || target instanceof Set)) {
         return target.size;
       }
       return s.t === DRAFT_MAP ? getMapMethod(s, prop, createChild) : getSetMethod(s, prop);
@@ -111,7 +133,7 @@ function getMapMethod(
   prop: PropertyKey,
   createChild: (value: unknown, parent: DraftState) => unknown,
 ): unknown {
-  const map = latest(s) as Map<unknown, unknown>;
+  const map = asMap(latest(s));
   if (prop === "get") {
     return (k: unknown) => {
       const ex = s.d?.get(k);
@@ -132,33 +154,33 @@ function getMapMethod(
   }
   if (prop === "set") {
     return (k: unknown, v: unknown) => {
-      const cm = latest(s) as Map<unknown, unknown>;
+      const cm = asMap(latest(s));
       if (!cm.has(k) || !Object.is(cm.get(k), v)) {
         markChanged(s);
         trackAssigned(s, k, v);
-        (s.c as Map<unknown, unknown>).set(k, v);
+        asMap(s.c).set(k, v);
       }
       return s.x;
     };
   }
   if (prop === "delete") {
     return (k: unknown) => {
-      if (!(latest(s) as Map<unknown, unknown>).has(k)) {
+      if (!asMap(latest(s)).has(k)) {
         return false;
       }
       markChanged(s);
       s.d?.delete(k);
       s.a?.delete(k);
-      return (s.c as Map<unknown, unknown>).delete(k);
+      return asMap(s.c).delete(k);
     };
   }
   if (prop === "clear") {
     return () => {
-      if ((latest(s) as Map<unknown, unknown>).size > 0) {
+      if (asMap(latest(s)).size > 0) {
         markChanged(s);
         s.d?.clear();
         s.a?.clear();
-        (s.c as Map<unknown, unknown>).clear();
+        asMap(s.c).clear();
       }
     };
   }
@@ -167,33 +189,33 @@ function getMapMethod(
 }
 
 function getSetMethod(s: DraftState, prop: PropertyKey): unknown {
-  const set = latest(s) as Set<unknown>;
+  const set = asSet(latest(s));
   if (prop === "add") {
     return (v: unknown) => {
-      if (!(latest(s) as Set<unknown>).has(v)) {
+      if (!asSet(latest(s)).has(v)) {
         markChanged(s);
         if (typeof v === "object" && v !== null) {
           (s.a ??= new Set()).add(v);
         }
-        (s.c as Set<unknown>).add(v);
+        asSet(s.c).add(v);
       }
       return s.x;
     };
   }
   if (prop === "delete") {
     return (v: unknown) => {
-      if (!(latest(s) as Set<unknown>).has(v)) {
+      if (!asSet(latest(s)).has(v)) {
         return false;
       }
       markChanged(s);
-      return (s.c as Set<unknown>).delete(v);
+      return asSet(s.c).delete(v);
     };
   }
   if (prop === "clear") {
     return () => {
-      if ((latest(s) as Set<unknown>).size > 0) {
+      if (asSet(latest(s)).size > 0) {
         markChanged(s);
-        (s.c as Set<unknown>).clear();
+        asSet(s.c).clear();
       }
     };
   }

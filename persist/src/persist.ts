@@ -73,7 +73,8 @@ function isThenable<T>(value: unknown): value is PromiseLike<T> {
   return (
     typeof value === "object" &&
     value !== null &&
-    typeof (value as PromiseLike<T>).then === "function"
+    "then" in value &&
+    typeof value.then === "function"
   );
 }
 
@@ -84,7 +85,20 @@ function stripFunctions<T extends object>(state: T): Partial<T> {
       out[key] = value;
     }
   }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- filtered own entries of T form Partial<T>
   return out as Partial<T>;
+}
+
+function parseStoredPayload(
+  raw: string,
+  codec: PersistCodec,
+): { state: unknown; version: number } | null {
+  const parsed: unknown = codec.deserialize(raw);
+  if (typeof parsed !== "object" || parsed === null || !("state" in parsed)) {
+    return null;
+  }
+  const version = "version" in parsed && typeof parsed.version === "number" ? parsed.version : 0;
+  return { state: parsed.state, version };
 }
 
 const activeKeys = new Set<string>();
@@ -126,7 +140,7 @@ export function persist<T extends object>(
           suppressingWrite = true;
           try {
             const clean = sanitizeHydrated(partial);
-            ctx.core.setRaw({ ...ctx.core.getRawState(), ...clean } as T, "persist:hydrate");
+            ctx.core.setRaw({ ...ctx.core.getRawState(), ...clean }, "persist:hydrate");
           } finally {
             suppressingWrite = false;
           }
@@ -194,7 +208,7 @@ export function persist<T extends object>(
         if (resolvedStorage) {
           return resolvedStorage;
         }
-        const source = (options as KeyValuePersistOptions<T>).storage;
+        const source = "storage" in options ? options.storage : undefined;
         resolvedStorage =
           typeof source === "function" ? await source() : (source ?? createLocalStorage());
         return resolvedStorage;
@@ -215,11 +229,12 @@ export function persist<T extends object>(
 
       const applyHydratedPayload = async (rawPayload: unknown, storedVersion: number) => {
         const sanitized = sanitizeHydrated(rawPayload);
-        const migrated =
+        const migrated: unknown =
           options.migrate && storedVersion !== version
             ? await options.migrate(sanitized, storedVersion)
-            : (sanitized as Partial<T>);
-        let nextPartial = migrated;
+            : sanitized;
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- migrated payload is Partial<T>
+        let nextPartial = migrated as Partial<T>;
         if (options.schema) {
           const checked = await validateWithSchema(options.schema, migrated);
           if (!checked.ok) {
@@ -253,9 +268,9 @@ export function persist<T extends object>(
             const raw = storage.getItem(storageKey);
             const str = isThenable<string | null>(raw) ? await raw : raw;
             if (typeof str === "string") {
-              const parsed = codec.deserialize(str) as { state?: unknown; version?: number };
-              if (parsed && typeof parsed === "object" && "state" in parsed) {
-                await applyHydratedPayload(parsed.state, parsed.version ?? 0);
+              const parsed = parseStoredPayload(str, codec);
+              if (parsed) {
+                await applyHydratedPayload(parsed.state, parsed.version);
               }
             }
           }
@@ -322,9 +337,9 @@ export function persist<T extends object>(
       if (!isTypedAdapter && options.crossTab) {
         crossTabSync = createCrossTabSync(storageKey, (raw) => {
           try {
-            const parsed = codec.deserialize(raw) as { state?: unknown; version?: number };
-            if (parsed && typeof parsed === "object" && "state" in parsed) {
-              void applyHydratedPayload(parsed.state, parsed.version ?? 0);
+            const parsed = parseStoredPayload(raw, codec);
+            if (parsed) {
+              void applyHydratedPayload(parsed.state, parsed.version);
             }
           } catch (error) {
             options.onError?.(error);
@@ -348,12 +363,12 @@ export function persist<T extends object>(
             const raw = syncStorage.getItem(storageKey);
             if (!isThenable(raw)) {
               if (typeof raw === "string") {
-                const parsed = codec.deserialize(raw) as { state?: unknown; version?: number };
+                const parsed = parseStoredPayload(raw, codec);
                 if (
                   parsed &&
-                  typeof parsed === "object" &&
-                  "state" in parsed &&
-                  (!options.migrate || (parsed.version ?? 0) === version)
+                  (!options.migrate || parsed.version === version) &&
+                  typeof parsed.state === "object" &&
+                  parsed.state !== null
                 ) {
                   suppressingWrite = true;
                   try {

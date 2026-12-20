@@ -87,13 +87,13 @@ describe("@staet/persist", () => {
   });
 
   it("sanitizes prototype-pollution keys from hydrated payloads", () => {
-    const malicious = JSON.parse('{"__proto__":{"polluted":true},"safe":"ok"}') as Record<
-      string,
-      unknown
-    >;
-    const clean = sanitizeHydrated(malicious);
+    const parsed: unknown = JSON.parse('{"__proto__":{"polluted":true},"safe":"ok"}');
+    if (typeof parsed !== "object" || parsed === null) {
+      throw new Error("Expected object");
+    }
+    const clean = sanitizeHydrated(parsed);
     expect(clean).toEqual({ safe: "ok" });
-    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(Reflect.get({}, "polluted")).toBeUndefined();
   });
 
   it("namespaces storage keys with scopeKey and warns in dev on duplicate active keys", () => {

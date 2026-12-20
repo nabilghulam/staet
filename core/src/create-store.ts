@@ -69,6 +69,7 @@ export function createStore<T extends object>(
   ): Unsubscribe => (coreHolder.current ? b(coreHolder.current, h) : (p.add(h), () => p.delete(h)));
   const ctx = {
     set: (u: Parameters<StoreCore<T, true>["set"]>[0], a?: string) => coreHolder.current?.set(u, a),
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- fallback before coreHolder is assigned
     get: (): T => coreHolder.current?.get() ?? ({} as T),
     ref,
     onMount: (h: () => void | Unsubscribe) => reg(pendingMounts, (c, f) => c.onMount(f), h),
@@ -104,9 +105,10 @@ export function createStore<T extends object>(
     }
   }
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- cleanInitial has all non-ref/non-substore properties of T
   const core = createStoreCore<T, true>(cleanInitial as T, {
     id: config?.id,
-    mutative: config?.mutative as true | undefined,
+    mutative: config?.mutative === true ? true : undefined,
   });
   coreHolder.current = core;
 
@@ -135,16 +137,17 @@ export function createStore<T extends object>(
     };
     const uc = cd.core.subscribe((cn) =>
       guard(() => {
-        const pr = core.getRawState() as Record<string, unknown>;
+        const pr: Record<string, unknown> = Object.fromEntries(Object.entries(core.getRawState()));
         if (!Object.is(pr[k], cn)) {
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- substore slice update preserves T
           core.setRaw({ ...pr, [k]: cn } as T, `substore:${k}`);
         }
       }),
     );
     const up = core.subscribe((pn) => {
-      const ns = (pn as Record<string, unknown>)[k];
-      if (typeof ns === "object" && ns && !Object.is(cd.core.getRawState(), ns)) {
-        guard(() => cd.core.setRaw(ns as Record<string, unknown>, `parent:${k}`));
+      const ns: unknown = Reflect.get(pn, k);
+      if (typeof ns === "object" && ns !== null && !Object.is(cd.core.getRawState(), ns)) {
+        guard(() => cd.core.setRaw(Object.fromEntries(Object.entries(ns)), `parent:${k}`));
       }
     });
     core.onDestroy(() => (uc(), up()));
@@ -158,8 +161,10 @@ export function createStore<T extends object>(
     const pluginCtx = {
       id: core.id,
       scopeKey: config?.scopeKey,
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- StoreCore<T, true> widens to StoreCore<T, boolean>
       core: core as unknown as StoreCore<T, boolean>,
       get: core.get,
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- plugin context set variance
       set: core.set as unknown as (updater: never, actionName?: string) => void,
       subscribe: core.subscribe,
       onBeforeSet: core.onBeforeSet,
@@ -168,7 +173,8 @@ export function createStore<T extends object>(
       onDestroy: core.onDestroy,
     };
     for (const plugin of config.plugins) {
-      const ext = plugin.setup(pluginCtx as never);
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- plugin variance boundary
+      const ext: unknown = plugin.setup(pluginCtx as never);
       if (ext && typeof ext === "object") {
         Object.assign(extensions, ext);
       }
@@ -176,8 +182,11 @@ export function createStore<T extends object>(
   }
 
   const descriptor: SubstoreDescriptor = {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- substore descriptor erases T
     creator: creator as unknown as StateCreator<Record<string, unknown>, boolean>,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- substore descriptor erases T
     config: (config ?? {}) as unknown as StoreConfig<Record<string, unknown>>,
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- substore descriptor erases T
     core: core as unknown as StoreCore<Record<string, unknown>, boolean>,
   };
 
@@ -214,13 +223,14 @@ export function createStore<T extends object>(
       if (refBox) {
         return refBox;
       }
-      const value = (core.getRawState() as Record<PropertyKey, unknown>)[prop];
+      const value: unknown = Reflect.get(core.getRawState(), prop);
       if (typeof value === "function") {
         return value;
       }
       let accessor = accessorCache.get(prop);
       if (!accessor) {
         accessor = createAccessorNode(
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- accessor node erases T
           core as unknown as StoreCore<Record<string, unknown>, boolean>,
           [prop],
           accessorHooks,
@@ -243,8 +253,10 @@ export function createStore<T extends object>(
       cache.set(c, [cur, r]);
       return r;
     };
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- StoreCore<T, true> widens to StoreCore<T, boolean>
     const coreB = core as unknown as StoreCore<T, boolean>;
-    const ev = () => read(coreB, core.get()) as Record<string, unknown>;
+    const ev = (): Record<string, unknown> =>
+      Object.fromEntries(Object.entries(read(coreB, core.get())));
     const useComp = accessorHooks?.computed;
     for (const k of keys ?? Object.keys(ev())) {
       const entry: Record<string, unknown> = {
@@ -262,7 +274,9 @@ export function createStore<T extends object>(
       };
       if (useComp) {
         entry.use = useComp(
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- computed hook erases T
           () => coreB as unknown as StoreCore<Record<string, unknown>, boolean>,
+          // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- computed hook erases T and C
           read as unknown as (
             c: StoreCore<Record<string, unknown>, boolean>,
             s: Record<string, unknown>,
@@ -276,9 +290,12 @@ export function createStore<T extends object>(
   };
 
   base.effects = <E extends object>(factory: (store: VanillaStore<T, true>) => E) => {
-    effectsObj = factory(storeProxy as unknown as VanillaStore<T, true>) as Record<string, unknown>;
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- storeProxy implements VanillaStore<T, true>
+    const typedStore = storeProxy as unknown as VanillaStore<T, true>;
+    effectsObj = Object.fromEntries(Object.entries(factory(typedStore)));
     return storeProxy;
   };
 
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- storeProxy implements VanillaStore<T, true>
   return storeProxy as unknown as VanillaStore<T, true>;
 }

@@ -1,12 +1,6 @@
 import { createStore } from "@staet/core";
 import { describe, expect, it, vi } from "vite-plus/test";
-import {
-  createMemoryStorage,
-  extendedCodec,
-  persist,
-  type PersistExtension,
-  type StandardSchemaV1,
-} from "../src";
+import { createMemoryStorage, extendedCodec, persist, type StandardSchemaV1 } from "../src";
 
 describe("@staet/persist parity features", () => {
   it("extendedCodec round-trips Map, Set, Date, RegExp, BigInt, and undefined", () => {
@@ -25,25 +19,9 @@ describe("@staet/persist parity features", () => {
     };
 
     const raw = extendedCodec.serialize(input);
-    const out = extendedCodec.deserialize(raw) as typeof input;
-
-    expect(out.map).toBeInstanceOf(Map);
-    expect([...out.map.entries()]).toEqual([
-      ["a", 1],
-      ["b", 2],
-    ]);
-    expect(out.set).toBeInstanceOf(Set);
-    expect([...out.set]).toEqual(["x", "y"]);
-    expect(out.date).toBeInstanceOf(Date);
-    expect(out.date.toISOString()).toBe("2026-01-02T03:04:05.678Z");
-    expect(out.regex).toBeInstanceOf(RegExp);
-    expect(out.regex.source).toBe(String.raw`hello\s+world`);
-    expect(out.regex.flags).toBe("gi");
-    expect(out.big).toBe(9_007_199_254_740_993n);
-    expect("undef" in out).toBe(true);
-    expect(out.undef).toBeUndefined();
-    expect(out.arr).toEqual([1, undefined, 3]);
-    expect(out.literalTag).toEqual({ __staet_t: "custom", ok: true });
+    const out: unknown = extendedCodec.deserialize(raw);
+    expect(out).toEqual(input);
+    expect(typeof out === "object" && out !== null && "undef" in out).toBe(true);
   });
 
   it("supports custom codec in persist KV options", () => {
@@ -72,9 +50,13 @@ describe("@staet/persist parity features", () => {
         version: 1,
         vendor: "test",
         validate: (val) => {
-          const obj = val as Record<string, unknown>;
-          if (typeof obj?.count === "number") {
-            return { value: { count: obj.count } };
+          if (
+            typeof val === "object" &&
+            val !== null &&
+            "count" in val &&
+            typeof val.count === "number"
+          ) {
+            return { value: { count: val.count } };
           }
           return { issues: [{ message: "count must be a number" }] };
         },
@@ -82,9 +64,14 @@ describe("@staet/persist parity features", () => {
     };
 
     const onError = vi.fn();
-    const s1 = createStore(() => ({ count: 5 }), {
+    const s1Base = createStore(() => ({ count: 5 }), {
       plugins: [persist({ name: "schema-test", storage, schema, onError })],
-    }) as unknown as {
+    });
+    if (!("persist" in s1Base)) {
+      throw new Error("Expected persist extension");
+    }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- plugin extension attached at runtime
+    const s1 = s1Base as unknown as {
       count: { get: () => number };
       persist: { onHydrated: (cb: () => void) => void; hasHydrated: () => boolean };
     };
@@ -98,9 +85,14 @@ describe("@staet/persist parity features", () => {
     expect(s1.persist.hasHydrated()).toBe(true);
     expect(storage.getItem("schema-test")).not.toBeNull();
 
-    const s2 = createStore(() => ({ count: 5 }), {
+    const s2Base = createStore(() => ({ count: 5 }), {
       plugins: [persist({ name: "schema-test", storage, schema, onError, clearOnError: true })],
-    }) as unknown as {
+    });
+    if (!("persist" in s2Base)) {
+      throw new Error("Expected persist extension");
+    }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- plugin extension attached at runtime
+    const s2 = s2Base as unknown as {
       persist: { onHydrated: (cb: () => void) => void };
     };
 
@@ -134,7 +126,7 @@ describe("@staet/persist parity features", () => {
       }
       postMessage(data: unknown) {
         for (const fn of channels.get(this.name) ?? []) {
-          fn({ data } as MessageEvent);
+          fn(new MessageEvent("message", { data }));
         }
       }
       close() {
@@ -145,8 +137,7 @@ describe("@staet/persist parity features", () => {
       }
     }
 
-    (globalThis as unknown as { BroadcastChannel: unknown }).BroadcastChannel =
-      MockBroadcastChannel;
+    Reflect.set(globalThis, "BroadcastChannel", MockBroadcastChannel);
     try {
       const storage = createMemoryStorage();
       const writes = vi.spyOn(storage, "setItem");
@@ -170,7 +161,7 @@ describe("@staet/persist parity features", () => {
       tabB.destroy();
       expect(channels.get("staet:persist:sync-test")?.size ?? 0).toBe(0);
     } finally {
-      (globalThis as unknown as { BroadcastChannel: unknown }).BroadcastChannel = OriginalBC;
+      Reflect.set(globalThis, "BroadcastChannel", OriginalBC);
     }
   });
 });

@@ -30,6 +30,7 @@ function readInitial<T>(store: ReadableStore<T>): T {
   };
   const desc = withSymbol[SUBSTORE_SYMBOL];
   if (desc) {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- SUBSTORE_SYMBOL core holds initial state of type T
     return desc.core.getInitialState() as T;
   }
   return store.get();
@@ -69,6 +70,7 @@ export function derive<R>(
         entry = { snapshot: store.get(), affected: new WeakMap() };
         nextTracked.set(key, entry);
       }
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- entry.snapshot is the tracked value of store: ReadableStore<T>
       return createProxy(entry.snapshot, entry.affected, proxyCache) as T;
     };
     return { value: compute(getter), nextTracked };
@@ -85,6 +87,7 @@ export function derive<R>(
     if (destroyed || listeners.size === 0 || !hasChanged()) {
       return;
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- hasValue guarantees cachedValue is R
     const prev = cachedValue as R;
     const { value, nextTracked } = evaluate();
     tracked = nextTracked;
@@ -115,11 +118,13 @@ export function derive<R>(
     if (!hasValue || (unsubs.size === 0 && hasChanged())) {
       const { value, nextTracked } = evaluate();
       tracked = nextTracked;
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- hasValue guarantees cachedValue is R
       if (!hasValue || !equalityFn(cachedValue as R, value)) {
         cachedValue = value;
       }
       hasValue = true;
     }
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- hasValue guarantees cachedValue is R
     return cachedValue as R;
   };
 
@@ -150,6 +155,7 @@ export function derive<R>(
     const sub = useCallback((onChange: () => void) => subscribe(onChange), []);
     const getServerSnapshot = useCallback((): R => {
       if (serverRef.current.hasValue) {
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- hasValue guarantees serverRef.current.value is R
         return serverRef.current.value as R;
       }
       const next = compute(readInitial);

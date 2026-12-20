@@ -2,22 +2,34 @@ import { createStore, shallowEqual } from "@staet/core";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { history, type HistoryExtension } from "../src";
 
+function withHistory<Store extends object, Snapshot>(
+  store: Store,
+): Store & HistoryExtension<Snapshot> {
+  if (!("history" in store)) {
+    throw new Error("Expected history extension on store");
+  }
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- plugin extension attached at runtime
+  return store as unknown as Store & HistoryExtension<Snapshot>;
+}
+
 describe("@staet/history", () => {
   it("supports undo, redo, multi-step, and preserves actions", () => {
-    const store = createStore<{ count: number; label: string; inc: () => void }>(
-      ({ set }) => ({
-        count: 0,
-        label: "a",
-        inc: () =>
-          set((d) => {
-            d.count += 1;
-          }),
-      }),
-      { plugins: [history()] },
-    ) as unknown as {
-      count: { get: () => number };
-      inc: () => void;
-    } & HistoryExtension<{ count: number; label: string; inc: () => void }>;
+    const store = withHistory<
+      { count: { get: () => number }; inc: () => void },
+      { count: number; label: string; inc: () => void }
+    >(
+      createStore<{ count: number; label: string; inc: () => void }>(
+        ({ set }) => ({
+          count: 0,
+          label: "a",
+          inc: () =>
+            set((d) => {
+              d.count += 1;
+            }),
+        }),
+        { plugins: [history()] },
+      ),
+    );
 
     expect(store.history.canUndo()).toBe(false);
     expect(store.history.canRedo()).toBe(false);
@@ -56,8 +68,7 @@ describe("@staet/history", () => {
         }),
       ],
     });
-    const store = baseStore as typeof baseStore &
-      HistoryExtension<{ count: number; ephemeral: string }>;
+    const store = withHistory<typeof baseStore, { count: number; ephemeral: string }>(baseStore);
 
     store.set({ count: 1 });
     store.set({ ephemeral: "y" }); // ignored by partialize + shallowEqual
@@ -98,7 +109,7 @@ describe("@staet/history", () => {
         },
       ],
     });
-    const store = baseStore as typeof baseStore & HistoryExtension<{ count: number }>;
+    const store = withHistory<typeof baseStore, { count: number }>(baseStore);
 
     expect(onAfter).toHaveBeenCalledTimes(1);
     expect(store.count.get()).toBe(42);

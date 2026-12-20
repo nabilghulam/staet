@@ -67,6 +67,7 @@ export function watch(callback: WatchCallback): () => void {
         entry = { snapshot: store.get(), affected: new WeakMap() };
         nextTracked.set(key, entry);
       }
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- entry.snapshot is the tracked value of store: ReadableStore<T>
       return createProxy(entry.snapshot, entry.affected, proxyCache) as T;
     };
 

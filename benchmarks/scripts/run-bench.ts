@@ -4,6 +4,7 @@ import { create as staetCreate } from "@staet/mutative";
 import { createProxy as staetProxy, isChanged as staetIsChanged } from "@staet/proxy";
 import { produce as immerProduce } from "immer";
 import { atom, createStore as createJotaiStore } from "jotai";
+// oxlint-disable-next-line eslint/no-restricted-imports -- benchmark compares against mutative directly
 import { create as mutativeCreate } from "mutative";
 import { createProxy as pcProxy, isChanged as pcIsChanged } from "proxy-compare";
 import { proxy as valtioProxy, snapshot as valtioSnapshot } from "valtio";
@@ -70,13 +71,13 @@ printSuite("Proxy Track + isChanged (unrelated update)", [
   measure("@staet/proxy", () => {
     const affected = new WeakMap();
     const p = staetProxy(baseState, affected);
-    p.user.prefs.theme;
+    const _theme = p.user.prefs.theme;
     staetIsChanged(baseState, nextUnrelated, affected, new WeakMap());
   }),
   measure("proxy-compare", () => {
     const affected = new WeakMap();
     const p = pcProxy(baseState, affected);
-    p.user.prefs.theme;
+    const _theme = p.user.prefs.theme;
     pcIsChanged(baseState, nextUnrelated, affected, new WeakMap());
   }),
 ]);

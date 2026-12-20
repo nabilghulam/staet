@@ -43,15 +43,15 @@ function useStoreSlice<T extends object, Base, Selected>(
     const base = readBase(core.get());
     if (selector) {
       const next = selector(base);
-      if (st[4] && equalityFn(st[5] as Selected, next)) {
-        return st[5] as Selected;
+      if (st[4] && st[5] !== undefined && equalityFn(st[5], next)) {
+        return st[5];
       }
       st[4] = true;
       st[5] = next;
       return next;
     }
-    if (tracked && st[0] && !isChanged(st[1], base, st[2], new WeakMap())) {
-      return st[1] as Base;
+    if (tracked && st[0] && st[1] !== undefined && !isChanged(st[1], base, st[2], new WeakMap())) {
+      return st[1];
     }
     return base;
   }, [core, readBase, tracked, selector, equalityFn, st]);
@@ -62,13 +62,13 @@ function useStoreSlice<T extends object, Base, Selected>(
     if (!selector) {
       return base;
     }
-    if (st[6] && Object.is(st[8], init)) {
-      return st[7] as Selected;
+    if (st[6] && st[7] !== undefined && Object.is(st[8], init)) {
+      return st[7];
     }
     const next = selector(base);
     st[8] = init;
-    if (st[6] && equalityFn(st[7] as Selected, next)) {
-      return st[7] as Selected;
+    if (st[6] && st[7] !== undefined && equalityFn(st[7], next)) {
+      return st[7];
     }
     st[6] = true;
     st[7] = next;
@@ -81,12 +81,14 @@ function useStoreSlice<T extends object, Base, Selected>(
   useIsomorphicLayoutEffect(() => {
     if (!selector && tracked) {
       st[0] = true;
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- !selector guarantees snapshot is Base
       st[1] = snapshot as Base;
       st[2] = renderAffected;
     }
   });
 
   if (!selector && tracked) {
+    // oxlint-disable-next-line react/refs -- st[3] is a stable WeakMap initialized once for render-phase proxy memoization
     return createProxy(snapshot, renderAffected, st[3]);
   }
   return snapshot;
@@ -99,6 +101,7 @@ export function useStoreSelected<T extends object, Selected>(
   selector: (state: T) => Selected,
   equalityFn: EqualityFn<Selected> = shallowEqual,
 ): Selected {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- selector is provided so useStoreSlice returns Selected
   return useStoreSlice(core, identity, false, selector, equalityFn) as Selected;
 }
 
