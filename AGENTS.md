@@ -11,3 +11,17 @@ Standalone reactive client-state library family (`staet`, `@staet/core`, `@staet
 
 - Usage & API docs: [packages/staet/README.md](packages/staet/README.md)
 - Vocabulary & ADRs: [GLOSSARY.md](GLOSSARY.md) · [docs/adr/](docs/adr/)
+
+## Agent skills
+
+### Issue tracker
+
+GitHub issues in `nabilghulam/staet` (via `gh` CLI). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Custom vocabulary (`needs-triage`, `needs-info`, `ready`, `needs-maintainer`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
