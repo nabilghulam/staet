@@ -1,0 +1,54 @@
+{
+  "name": "@staet/tracked",
+  "version": "0.1.0",
+  "description": "Minimal React 19+ useSyncExternalStore property-access tracked state hook.",
+  "keywords": [
+    "hooks",
+    "react",
+    "staet",
+    "tracked",
+    "useSyncExternalStore"
+  ],
+  "homepage": "https://github.com/nabilghulam/staet#readme",
+  "bugs": {
+    "url": "https://github.com/nabilghulam/staet/issues"
+  },
+  "license": "MIT",
+  "author": "Nabil Ghulam <naghulam@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nabilghulam/staet.git",
+    "directory": "packages/tracked"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@staet/proxy": "workspace:*"
+  },
+  "devDependencies": {
+    "@testing-library/react": "catalog:",
+    "@types/react": "catalog:",
+    "happy-dom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  }
+}

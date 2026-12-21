@@ -1,0 +1,41 @@
+{
+  "name": "@staet/proxy",
+  "version": "0.1.0",
+  "description": "Minimal property-access tracking proxy and shallow-path change comparator.",
+  "keywords": [
+    "memo",
+    "proxy",
+    "proxy-compare",
+    "staet",
+    "tracking"
+  ],
+  "homepage": "https://github.com/nabilghulam/staet#readme",
+  "bugs": {
+    "url": "https://github.com/nabilghulam/staet/issues"
+  },
+  "license": "MIT",
+  "author": "Nabil Ghulam <naghulam@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nabilghulam/staet.git",
+    "directory": "packages/proxy"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "typecheck": "tsc --noEmit"
+  }
+}

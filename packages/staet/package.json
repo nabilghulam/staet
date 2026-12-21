@@ -1,0 +1,61 @@
+{
+  "name": "staet",
+  "version": "0.1.0",
+  "description": "Lightweight reactive state management for React and TypeScript with automatic property tracking, draft updates, lazy accessors, and plugins.",
+  "keywords": [
+    "hooks",
+    "mutative",
+    "react",
+    "staet",
+    "state-management",
+    "store",
+    "tracked"
+  ],
+  "homepage": "https://github.com/nabilghulam/staet#readme",
+  "bugs": {
+    "url": "https://github.com/nabilghulam/staet/issues"
+  },
+  "license": "MIT",
+  "author": "Nabil Ghulam <naghulam@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nabilghulam/staet.git",
+    "directory": "packages/staet"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./derive": "./dist/derive.mjs",
+    "./family": "./dist/family.mjs",
+    "./watch": "./dist/watch.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@staet/core": "workspace:*",
+    "@staet/mutative": "workspace:*",
+    "@staet/proxy": "workspace:*"
+  },
+  "devDependencies": {
+    "@testing-library/react": "catalog:",
+    "@types/react": "catalog:",
+    "happy-dom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  }
+}

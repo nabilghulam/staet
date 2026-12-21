@@ -1,0 +1,45 @@
+{
+  "name": "@staet/persist",
+  "version": "0.1.0",
+  "description": "Opt-in persistence plugin for staet supporting key-value storage, typed DB/API adapters, and imperative sync.",
+  "keywords": [
+    "drizzle",
+    "hydration",
+    "persist",
+    "staet",
+    "state-management",
+    "storage"
+  ],
+  "homepage": "https://github.com/nabilghulam/staet#readme",
+  "bugs": {
+    "url": "https://github.com/nabilghulam/staet/issues"
+  },
+  "license": "MIT",
+  "author": "Nabil Ghulam <naghulam@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nabilghulam/staet.git",
+    "directory": "packages/persist"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "vp pack",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@staet/core": "workspace:*"
+  }
+}
