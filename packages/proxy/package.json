@@ -1,6 +1,6 @@
 {
   "name": "@staet/proxy",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Minimal property-access tracking proxy and shallow-path change comparator.",
   "keywords": [
     "memo",

@@ -1,6 +1,6 @@
 {
   "name": "@staet/persist",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Opt-in persistence plugin for staet supporting key-value storage, typed DB/API adapters, and imperative sync.",
   "keywords": [
     "drizzle",

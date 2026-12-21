@@ -1,6 +1,6 @@
 {
   "name": "@staet/react",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Lightweight reactive state management for React and TypeScript with automatic property tracking, draft updates, lazy accessors, and plugins.",
   "keywords": [
     "hooks",

@@ -1,6 +1,6 @@
 {
   "name": "@staet/mutative",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Minimal copy-on-write immutable draft updater for plain objects, arrays, Map, and Set.",
   "keywords": [
     "copy-on-write",

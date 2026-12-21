@@ -1,6 +1,6 @@
 {
   "name": "@staet/tracked",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Minimal React 19+ useSyncExternalStore property-access tracked state hook.",
   "keywords": [
     "hooks",
