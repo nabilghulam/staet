@@ -137,7 +137,18 @@ jobs:
               (cd "$DEST" && npm publish "$tgz" --access public)
             else
               echo "Staging ${name}@${version}..."
-              (cd "$DEST" && npm stage publish "$tgz" --access public)
+              set +e
+              stage_out=$(cd "$DEST" && npm stage publish "$tgz" --access public 2>&1)
+              stage_rc=$?
+              set -e
+              echo "$stage_out"
+              if [[ $stage_rc -ne 0 ]]; then
+                if echo "$stage_out" | grep -q "E409"; then
+                  echo "Skipping ${name}@${version} (already staged)"
+                  continue
+                fi
+                exit $stage_rc
+              fi
             fi
           done
 
