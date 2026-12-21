@@ -17,7 +17,7 @@ A **Store** composed as a property inside a parent **Store**, synchronized bidir
 _Avoid_: Atom, child atom, nested slice
 
 **Sidecar Ref**:
-A mutable `{ current, get, set }` box created with `staet.ref()` and kept in a `WeakMap` outside reactive state so mutations skip drafts, property tracking, re-renders, and persistence.
+A mutable `{ current, get, set }` box created with `ref()` / `staet.ref()` and stored outside reactive state so mutations skip drafts, property tracking, re-renders, and persistence.
 _Avoid_: Reactive ref, mutable state field
 
 **Scoped Provider**:

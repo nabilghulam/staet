@@ -1,22 +1,30 @@
 # staet
 
-Lightweight reactive state management for React and TypeScript with automatic property tracking (`@staet/tracked` + `@staet/proxy`), copy-on-write draft updates (`@staet/mutative`), lazy nested accessors, Substores, Sidecar Refs, tree-shakeable subpath helpers (`staet/watch`, `staet/derive`, `staet/family`), and opt-in plugins (`@staet/persist`, `@staet/history`, `@staet/devtools`).
+Lightweight reactive state management for React and TypeScript with automatic property tracking (`@staet/tracked` + `@staet/proxy`), copy-on-write draft updates (`@staet/mutative`), lazy nested accessors, substores, sidecar refs, scoped `<Provider>` lifecycle, tree-shakeable subpath helpers (`staet/watch`, `staet/derive`, `staet/family`), and opt-in plugins (`@staet/persist`, `@staet/history`, `@staet/devtools`).
 
 ## Packages
 
-| Package           |             Min + Gzip | Role                                                                                                       |
-| :---------------- | ---------------------: | :--------------------------------------------------------------------------------------------------------- |
-| `staet`           | **4.97 KB** (combined) | Main React package (`staet`, `<Provider>`, `batch`, `ref`, SSR-safe)                                       |
-| `staet/watch`     |                0.42 KB | Auto-tracking Watcher across one or more stores                                                            |
-| `staet/derive`    |                0.72 KB | Lazy cross-store Derived Store with `.use()`                                                               |
-| `staet/family`    |                0.32 KB | Keyed Store Family with `remove`/`clear`/LRU `destroy()`                                                   |
-| `@staet/core`     |                2.70 KB | Zero-React vanilla store engine                                                                            |
-| `@staet/mutative` |                1.48 KB | Copy-on-write drafts (Objects, Arrays, `Map`, `Set`)                                                       |
-| `@staet/proxy`    |                0.77 KB | Minimal property-access tracker                                                                            |
-| `@staet/tracked`  |                0.49 KB | React 19+ `useSyncExternalStore` tracked hook                                                              |
-| `@staet/persist`  |                2.33 KB | KV storage (`codec`/`extendedCodec`), `crossTab` sync, Standard Schema, typed DB adapters, imperative sync |
-| `@staet/history`  |                0.65 KB | Snapshot-based undo/redo plugin (`undo`, `redo`, `pause`/`resume`, `limit`)                                |
-| `@staet/devtools` |                0.69 KB | Redux DevTools Extension bridge                                                                            |
+| Package                                    |             Min + Gzip | Role                                                                                                             |
+| :----------------------------------------- | ---------------------: | :--------------------------------------------------------------------------------------------------------------- |
+| `staet`                                    | **4.97 KB** (combined) | Main React package (`staet`, `staet.ref`, `batch`, `ref`, `rawReturn`, `shallowEqual`, `definePlugin`, SSR-safe) |
+| `staet/watch`                              |                0.42 KB | Auto-tracking watcher across one or more stores                                                                  |
+| `staet/derive`                             |                0.72 KB | Lazy cross-store derived store with `.use()`                                                                     |
+| `staet/family`                             |                0.32 KB | Keyed store family with `remove`/`clear`/LRU `destroy()`                                                         |
+| [`@staet/core`](../core/README.md)         |                2.70 KB | Zero-React vanilla store engine                                                                                  |
+| [`@staet/mutative`](../mutative/README.md) |                1.48 KB | Copy-on-write drafts (Objects, Arrays, `Map`, `Set`)                                                             |
+| [`@staet/proxy`](../proxy/README.md)       |                0.77 KB | Minimal property-access tracker                                                                                  |
+| [`@staet/tracked`](../tracked/README.md)   |                0.49 KB | React 19+ `useSyncExternalStore` tracked hook                                                                    |
+| [`@staet/persist`](../persist/README.md)   |                2.33 KB | KV storage, codecs, `crossTab` sync, Standard Schema, DB adapters, imperative sync                               |
+| [`@staet/history`](../history/README.md)   |                0.65 KB | Snapshot-based undo/redo plugin (`undo`, `redo`, `pause`/`resume`, `limit`)                                      |
+| [`@staet/devtools`](../devtools/README.md) |                0.69 KB | Redux DevTools Extension bridge                                                                                  |
+
+## Install
+
+```bash
+bun add staet
+```
+
+Requires `react` (`^19.0.0`) as a peer dependency.
 
 ## Quick Start
 
@@ -34,6 +42,8 @@ const store = staet(({ set }) => ({
 
 // Tracked nested reads — only re-renders when user.prefs.theme changes
 const prefs = store.user.prefs.use();
+// Selector read with optional equalityFn
+const theme = store.use((s) => s.user.prefs.theme, Object.is);
 // Single-pass nested draft update
 store.user.set((draft) => {
   draft.prefs.theme = "light";
@@ -42,17 +52,172 @@ store.user.set((draft) => {
 // Selector subscription (optional equalityFn and fireImmediately)
 const unsub = store.subscribe(
   (s) => s.user.prefs.theme,
-  (theme, prev) => console.log(prev, "->", theme),
+  (next, prev) => console.log(prev, "->", next),
   { fireImmediately: true },
 );
+```
+
+## Sidecar Refs (`ref` / `staet.ref`)
+
+Store mutable non-reactive values (DOM nodes, React `RefObject`s, timers, imperative class instances) outside reactive state. Sidecar refs skip drafts, tracking proxies, re-renders, persistence, and devtools snapshots.
+
+```ts
+import { ref, staet } from "staet";
+
+const editorStore = staet(({ ref: createRef }) => ({
+  text: "",
+  inputEl: createRef<HTMLInputElement | null>(null), // or staet.ref / imported ref
+  focus: () => editorStore.inputEl.current?.focus(),
+}));
+
+// SidecarRef<T> exposes { current, get, set } (no .use())
+editorStore.inputEl.current = el;
+editorStore.inputEl.set(el);
+editorStore.inputEl.get();
+```
+
+See [docs/adr/0003-sidecar-ref-storage.md](../../docs/adr/0003-sidecar-ref-storage.md) for the design rationale.
+
+## Lifecycle (`onMount`, `onDestroy`, `mount`, `destroy`, `reset`)
+
+```ts
+import { staet } from "staet";
+import { watch } from "staet/watch";
+
+const counterStore = staet(({ set, onMount, onDestroy }) => {
+  onMount(() => {
+    // Reversible setup: survives React StrictMode double-invoke and <Activity> hide/show
+    const stop = watch((get) => {
+      const count = get(counterStore).count;
+      return () => {
+        void count;
+      };
+    });
+    return () => stop();
+  });
+
+  onDestroy(() => {
+    // Permanent cleanup: runs only on explicit counterStore.destroy()
+  });
+
+  return {
+    count: 0,
+    inc: () =>
+      set((draft) => {
+        draft.count += 1;
+      }),
+  };
+});
+
+// Non-Provider stores with onMount must be mounted explicitly (guard for SSR if needed)
+const unmount = counterStore.mount();
+counterStore.reset(); // restores initial state
+unmount(); // runs onMount cleanups (can be re-mounted)
+counterStore.destroy(); // runs onDestroy hooks permanently
+```
+
+## Scoped `<Provider>`, `scopeKey`, and `store.useStore()`
+
+Use `provider: true` to isolate an independent store instance (actions, accessors, sidecar refs, plugins, and substores) per React subtree.
+
+```tsx
+const editorStore = staet(
+  ({ set, onMount }) => {
+    onMount(() => {
+      return () => {
+        /* cleanup */
+      };
+    });
+    return {
+      text: "",
+      setText: (text: string) =>
+        set((draft) => {
+          draft.text = text;
+        }),
+    };
+  },
+  { provider: true },
+);
+
+function EditorShell({ docId, initialText }: { docId: string; initialText: string }) {
+  return (
+    <editorStore.Provider key={docId} scopeKey={docId} initialValue={{ text: initialText }}>
+      <EditorView />
+    </editorStore.Provider>
+  );
+}
+
+function EditorView() {
+  const store = editorStore.useStore(); // falls back to root store outside <Provider>
+  const text = store.text.use();
+  return <textarea value={text} onChange={(e) => store.setText(e.target.value)} />;
+}
+```
+
+`<store.Provider>` accepts `StaetProviderProps<T>`:
+
+- `children?: ReactNode`
+- `initialValue?: Partial<UnwrapState<T>>` — applied once on mount
+- `value?: Partial<UnwrapState<T>>` — override/controlled initial slice
+- `scopeKey?: string` — forwarded to plugins (e.g. `@staet/persist` namespacing, `@staet/devtools` labeling)
+
+`<store.Provider>` calls `scoped.mount()` on mount and runs the returned cleanup on unmount; it does **not** call `destroy()` on unmount so stores survive `<StrictMode>` and React `<Activity mode="hidden">`. `store.Context` is also exposed for advanced interop.
+
+## Config Options (`StaetConfig<T>`)
+
+| Option             | Type                         | Default     | Description                                                       |
+| :----------------- | :--------------------------- | :---------- | :---------------------------------------------------------------- |
+| `id`               | `string`                     | auto        | Stable store identifier (used by plugins like `@staet/devtools`). |
+| `scopeKey`         | `string`                     | `undefined` | Optional scope identity forwarded to plugins.                     |
+| `mutative`         | `boolean`                    | `true`      | Enables copy-on-write draft updates via `@staet/mutative`.        |
+| `tracked`          | `boolean`                    | `true`      | Enables automatic property-access tracking via `@staet/tracked`.  |
+| `provider`         | `boolean`                    | `false`     | Enables scoped `<store.Provider>` isolation semantics.            |
+| `plugins`          | `ReadonlyArray<StorePlugin>` | `[]`        | Opt-in plugins (`persist`, `history`, `devtools`, custom).        |
+| `isolateSubstores` | `boolean`                    | `false`     | Isolates composed substores inside a scoped provider.             |
+
+## Store Methods (`StaetStoreBase<T>`)
+
+| Member                                    | Description                                                                 |
+| :---------------------------------------- | :-------------------------------------------------------------------------- |
+| `id`                                      | Readonly store identifier.                                                  |
+| `use()` / `use(selector, equalityFn?)`    | React hook reading tracked state or a selected slice.                       |
+| `get()`                                   | Returns the current state view (with unwrapped substores and sidecar refs). |
+| `set(updater, actionName?)`               | Updates state via partial object, draft recipe, or updater function.        |
+| `subscribe(listener, options?)`           | Subscribes to all changes (`{ fireImmediately?: boolean }`).                |
+| `subscribe(selector, listener, options?)` | Subscribes to a selected slice (`{ equalityFn?, fireImmediately? }`).       |
+| `reset()`                                 | Restores the initial state.                                                 |
+| `mount()`                                 | Runs `onMount` hooks; returns a reversible `Unsubscribe`.                   |
+| `destroy()`                               | Runs `onDestroy` hooks and clears subscribers permanently.                  |
+| `batch(fn)`                               | Batches multiple updates inside `fn` into one flush.                        |
+| `useStore()`                              | Returns the active `<Provider>` scoped store instance (or root store).      |
+| `Provider` / `Context`                    | Scoped React provider component and underlying React Context.               |
+| `computed(selector)`                      | Adds lazy derived properties with `{ use, get, subscribe }`.                |
+| `effects(factory)`                        | Legacy helper (prefer `onMount(() => watch(...))` from `staet/watch`).      |
+| `persist?` / `history?`                   | Typed plugin handles when `@staet/persist` / `@staet/history` are attached. |
+
+Each non-function, non-ref property exposes a lazy `StaetAccessor<V>` (`{ use, get, set, subscribe }`). Arrays, `Map`, `Set`, `Date`, and `RegExp` are leaf accessors; plain objects also expose nested accessors.
+
+## Substores
+
+Compose one `staet` store inside another to share state and automatically isolate it inside a parent `<Provider>`:
+
+```ts
+const authSubstore = staet(() => ({ user: null as string | null }));
+const appStore = staet(() => ({
+  auth: authSubstore,
+  sidebarOpen: true,
+}));
+
+appStore.auth.user.use();
+appStore.auth.user.set("Ada");
 ```
 
 ## Subpath Helpers (No Plugin Required)
 
 ```ts
-import { watch } from "staet/watch";
 import { derive } from "staet/derive";
 import { storeFamily } from "staet/family";
+import { watch } from "staet/watch";
 
 // Auto-tracking reactive side effect with cleanup
 const stop = watch((get) => {
@@ -62,79 +227,40 @@ const stop = watch((get) => {
   };
 });
 
-// Lazy cross-store derived value (also exposes .use() for React)
-const fullName = derive((get) => `${get(userStore).first} ${get(userStore).last}`);
+// Lazy cross-store derived value (also exposes .get(), .subscribe(), .use(), .destroy())
+const fullName = derive((get) => `${get(userStore).first} ${get(userStore).last}`, {
+  equalityFn: Object.is,
+});
 
-// Keyed store registry with optional LRU eviction calling destroy()
+// Keyed store registry with optional keyOf and LRU eviction calling destroy()
 const tabStore = storeFamily((id: string) => staet(() => ({ id, dirty: false })), {
   maxSize: 50,
 });
+tabStore.has("a");
+tabStore.keys();
+tabStore.size();
+tabStore.remove("a"); // calls destroy() on removed store
+tabStore.clear(); // calls destroy() on all stores
 ```
 
-## Persistence (localStorage, Codecs, Cross-Tab, Schema, or DB)
+## Top-Level Exports
 
-```ts
-import { staet } from "staet";
-import { extendedCodec, persist } from "@staet/persist";
+- `staet(creator, config?)` (with `staet.ref` attached)
+- `ref(initialValue)` — branded sidecar ref descriptor
+- `batch(fn)` — batch updates across stores into a single flush
+- `rawReturn(value)` — return a raw value from a draft recipe without finalization
+- `shallowEqual(a, b)` — shallow equality comparison helper
+- `definePlugin(plugin)` — typed helper for authoring custom `StorePlugin`s
 
-// 1. Key-value storage with Map/Set/Date/RegExp/BigInt codec, cross-tab sync, and Standard Schema
-const settingsStore = staet(() => ({ tags: new Set<string>(), theme: "dark" }), {
-  plugins: [
-    persist({
-      name: "app-settings",
-      codec: extendedCodec, // default is JSON
-      crossTab: true, // BroadcastChannel with storage-event fallback
-      schema: settingsSchema, // any Standard Schema v1 validator (Zod, Valibot, ArkType)
-      clearOnError: false, // default: preserves storage on invalid payload
-      onError: (err) => console.error(err),
-    }),
-  ],
-});
+## Plugins
 
-// 2. Typed DB / Drizzle adapter (no JSON.stringify, automatic echo-loop prevention)
-const prefsStore = staet(() => ({ theme: "dark" }), {
-  plugins: [
-    persist({
-      debounce: 250,
-      get: () => db.query.prefs.findFirst(),
-      set: (next) => db.insert(prefs).values(next).onConflictDoUpdate(...),
-    }),
-  ],
-});
-
-// 3. Imperative push/realtime sync
-const liveStore = staet(() => ({ count: 0 }), {
-  plugins: [
-    persist(({ hydrate, subscribe }) => {
-      socket.on("sync", (data) => hydrate(data));
-      return subscribe((next) => socket.emit("update", next));
-    }),
-  ],
-});
-```
-
-## Undo / Redo History (`@staet/history`)
-
-```ts
-import { staet } from "staet";
-import { history } from "@staet/history";
-
-const editorStore = staet(() => ({ text: "", cursor: 0 }), {
-  plugins: [
-    history({
-      limit: 100,
-      partialize: (s) => ({ text: s.text }),
-    }),
-  ],
-});
-
-editorStore.history?.undo();
-editorStore.history?.redo();
-```
+- [`@staet/persist`](../persist/README.md) — KV storage (`jsonCodec`/`extendedCodec`), `crossTab` sync, Standard Schema validation, typed DB adapters, and imperative push sync.
+- [`@staet/history`](../history/README.md) — Snapshot-based undo/redo (`undo`, `redo`, `canUndo`, `canRedo`, `clear`, `pause`, `resume`, `isPaused`, `getPast`, `getFuture`).
+- [`@staet/devtools`](../devtools/README.md) — Redux DevTools Extension bridge with `RESET`, `COMMIT`, and time-travel support.
 
 ## Benchmarks
 
-Measured with Bun on macOS (`bun packages/@staet/benchmarks/scripts/run-bench.ts`, 25,000 iterations after warmup). Run `vp run --filter @staet/benchmarks bench:size` for bundle sizes.
+Measured with Bun on macOS (`bun packages/benchmarks/scripts/run-bench.ts`, 25,000 iterations after warmup). Run `bun run bench:size` for bundle sizes.
 
 ### Store Flat `setState` (10 subscribers)
 
