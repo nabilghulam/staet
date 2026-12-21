@@ -2,8 +2,8 @@
 
 **/steɪt/** — pronounced _state_.
 
-[![npm version](https://img.shields.io/npm/v/staet.svg?style=flat&color=blue)](https://www.npmjs.com/package/staet)
-[![npm downloads](https://img.shields.io/npm/dm/staet.svg?style=flat&color=blue)](https://www.npmjs.com/package/staet)
+[![npm version](https://img.shields.io/npm/v/@staet/react.svg?style=flat&color=blue)](https://www.npmjs.com/package/@staet/react)
+[![npm downloads](https://img.shields.io/npm/dm/@staet/react.svg?style=flat&color=blue)](https://www.npmjs.com/package/@staet/react)
 [![License](https://img.shields.io/github/license/nabilghulam/staet?style=flat&color=blue)](LICENSE)
 
 Lightweight, reactive state management for React and TypeScript.
