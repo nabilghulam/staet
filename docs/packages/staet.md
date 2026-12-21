@@ -21,11 +21,11 @@ Lightweight reactive state management for React and TypeScript with automatic pr
 ## Install
 
 ```bash
-npm install staet
+npm install @staet/react
 # or
-pnpm add staet
+pnpm add @staet/react
 # or
-bun add staet
+bun add @staet/react
 ```
 
 > [!NOTE]
@@ -34,7 +34,7 @@ bun add staet
 ## Quick Start
 
 ```tsx
-import { staet } from "staet";
+import { staet } from "@staet/react";
 
 const store = staet(({ set }) => ({
   user: { name: "Ada", prefs: { theme: "dark", fontSize: 14 } },
@@ -75,7 +75,7 @@ const unsub = store.subscribe(
 Store mutable non-reactive values (DOM nodes, React `RefObject`s, timers, imperative class instances) outside reactive state. Sidecar refs skip drafts, tracking proxies, re-renders, persistence, and devtools snapshots.
 
 ```ts
-import { ref, staet } from "staet";
+import { ref, staet } from "@staet/react";
 
 const editorStore = staet(({ ref: createRef }) => ({
   text: "",
@@ -94,8 +94,8 @@ See [ADR 0003: Sidecar Ref Storage](../adr/0003-sidecar-ref-storage.md) for the 
 ## Lifecycle (`onMount`, `onDestroy`, `mount`, `destroy`, `reset`)
 
 ```ts
-import { staet } from "staet";
-import { watch } from "staet/watch";
+import { staet } from "@staet/react";
+import { watch } from "@staet/react/watch";
 
 const counterStore = staet(({ set, onMount, onDestroy }) => {
   onMount(() => {
@@ -232,9 +232,9 @@ appStore.auth.user.set("Ada");
 ## Subpath Helpers (No Plugin Required)
 
 ```ts
-import { derive } from "staet/derive";
-import { storeFamily } from "staet/family";
-import { watch } from "staet/watch";
+import { derive } from "@staet/react/derive";
+import { storeFamily } from "@staet/react/family";
+import { watch } from "@staet/react/watch";
 
 // Auto-tracking reactive side effect with cleanup
 const stop = watch((get) => {

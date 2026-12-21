@@ -7,7 +7,7 @@
   ],
   "type": "module",
   "scripts": {
-    "build": "vp run --filter \"@staet/*\" --filter staet --filter \"!@staet/benchmarks\" build",
+    "build": "vp run --filter \"@staet/*\" --filter \"!@staet/benchmarks\" build",
     "check": "vp check && vp run typecheck",
     "test": "vp test run",
     "verify:pack": "bun scripts/verify-pack.ts",

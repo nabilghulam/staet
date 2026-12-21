@@ -17,7 +17,7 @@ bun add @staet/persist
 ### 1. Key-Value Storage (`KeyValuePersistOptions`)
 
 ```ts
-import { staet } from "staet";
+import { staet } from "@staet/react";
 import { createLocalStorage, extendedCodec, persist } from "@staet/persist";
 
 const settingsStore = staet(() => ({ theme: "dark", tags: new Set<string>() }), {

@@ -15,8 +15,8 @@
     "@staet/mutative": "workspace:*",
     "@staet/persist": "workspace:*",
     "@staet/proxy": "workspace:*",
-    "@staet/tracked": "workspace:*",
-    "staet": "workspace:*"
+    "@staet/react": "workspace:*",
+    "@staet/tracked": "workspace:*"
   },
   "devDependencies": {
     "@legendapp/state": "^2.1.15",

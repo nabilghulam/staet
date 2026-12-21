@@ -15,7 +15,7 @@ bun add @staet/devtools
 ## Quick Start
 
 ```ts
-import { staet } from "staet";
+import { staet } from "@staet/react";
 import { devtools } from "@staet/devtools";
 
 const counterStore = staet(

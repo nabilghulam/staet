@@ -15,7 +15,7 @@ bun add @staet/history
 ## Quick Start
 
 ```ts
-import { staet } from "staet";
+import { staet } from "@staet/react";
 import { history } from "@staet/history";
 
 const editorStore = staet(() => ({ text: "", cursor: 0 }), {

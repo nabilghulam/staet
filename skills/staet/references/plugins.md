@@ -12,7 +12,7 @@ Supports three modes:
 
 ```ts
 import { createLocalStorage, extendedCodec, persist } from "@staet/persist";
-import { staet } from "staet";
+import { staet } from "@staet/react";
 
 const settingsStore = staet(() => ({ theme: "dark", tags: new Set<string>() }), {
   plugins: [
@@ -42,7 +42,7 @@ Snapshot-based undo/redo plugin. Automatically ignores internal actions prefixed
 
 ```ts
 import { history } from "@staet/history";
-import { staet } from "staet";
+import { staet } from "@staet/react";
 
 const editorStore = staet(() => ({ text: "", cursor: 0 }), {
   plugins: [
@@ -66,7 +66,7 @@ Redux DevTools Extension bridge (`globalThis.__REDUX_DEVTOOLS_EXTENSION__`, no-o
 
 ```ts
 import { devtools } from "@staet/devtools";
-import { staet } from "staet";
+import { staet } from "@staet/react";
 
 const counterStore = staet(
   ({ set }) => ({

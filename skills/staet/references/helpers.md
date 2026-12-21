@@ -7,7 +7,7 @@ Reference for tree-shakeable `staet/*` subpath helpers and the zero-React `@stae
 Auto-tracking reactive side effect across one or more stores. Re-runs whenever any store value read via `get(store)` changes; returning a function runs per-run cleanup before the next run and on stop.
 
 ```ts
-import { watch } from "staet/watch";
+import { watch } from "@staet/react/watch";
 
 const stop = watch((get) => {
   const count = get(counterStore).count;
@@ -28,7 +28,7 @@ Use inside `onMount(() => watch(...))` so the watcher follows the store's mount 
 Lazy cross-store derived store exposing `{ get, subscribe, use, destroy }`.
 
 ```ts
-import { derive } from "staet/derive";
+import { derive } from "@staet/react/derive";
 
 const fullName = derive((get) => `${get(userStore).first} ${get(userStore).last}`, {
   equalityFn: Object.is,
@@ -45,8 +45,8 @@ Call `fullName.destroy()` when disposing a dynamically created derived store.
 Keyed store registry with optional `keyOf` and LRU eviction that calls `destroy()` on evicted/removed stores.
 
 ```ts
-import { staet } from "staet";
-import { storeFamily } from "staet/family";
+import { staet } from "@staet/react";
+import { storeFamily } from "@staet/react/family";
 
 const tabStore = storeFamily((id: string) => staet(() => ({ id, dirty: false })), {
   maxSize: 50,

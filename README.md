@@ -15,7 +15,7 @@ Start with a single store. Compose it with other stores, scope it to a component
 **[Getting started](#getting-started) · [API reference](docs/packages/staet.md) · [Packages](#packages) · [Benchmarks](docs/packages/staet.md#benchmarks)**
 
 ```tsx
-import { staet } from "staet";
+import { staet } from "@staet/react";
 
 const counter = staet(() => ({ count: 0 }));
 
@@ -31,22 +31,22 @@ No providers, reducers, or selectors required.
 ## Installation
 
 ```bash
-npm install staet
+npm install @staet/react
 ```
 
 <details>
 <summary>Other package managers</summary>
 
 ```bash
-pnpm add staet
+pnpm add @staet/react
 ```
 
 ```bash
-yarn add staet
+yarn add @staet/react
 ```
 
 ```bash
-bun add staet
+bun add @staet/react
 ```
 
 </details>
@@ -62,7 +62,7 @@ Not using React? See [Usage without React](#usage-without-react).
 A store is an object containing your state and actions. Pass a function to `staet` and return whatever your application needs.
 
 ```ts
-import { staet } from "staet";
+import { staet } from "@staet/react";
 
 const userStore = staet(({ set }) => ({
   name: "Ada",
@@ -235,7 +235,7 @@ const unsubscribe = userStore.subscribe(
 Group multiple updates into a single notification flush, even across different stores.
 
 ```ts
-import { batch } from "staet";
+import { batch } from "@staet/react";
 
 batch(() => {
   userStore.name.set("Grace");
@@ -284,7 +284,7 @@ function Welcome() {
 Use `derive` to compute a read-only value from one or more stores.
 
 ```ts
-import { derive } from "staet/derive";
+import { derive } from "@staet/react/derive";
 
 const cartStore = staet(() => ({
   subtotal: 100,
@@ -319,7 +319,7 @@ Derived stores are lazy and notify subscribers only when their computed result c
 Use `watch` to run a side effect whenever the state it reads changes.
 
 ```ts
-import { watch } from "staet/watch";
+import { watch } from "@staet/react/watch";
 
 const stop = watch((get) => {
   const { theme } = get(userStore).preferences;
@@ -355,7 +355,7 @@ stop();
 Use a **store family** when you need an independent store for each tab, document, or resource.
 
 ```ts
-import { storeFamily } from "staet/family";
+import { storeFamily } from "@staet/react/family";
 
 const documents = storeFamily((id: string) =>
   staet(() => ({
@@ -604,7 +604,7 @@ The plugin connects to the Redux DevTools browser extension when available.
 Use `definePlugin` to build reusable extensions that hook into the store's lifecycle and update pipeline.
 
 ```ts
-import { definePlugin } from "staet";
+import { definePlugin } from "@staet/react";
 
 const logger = <T extends object>() =>
   definePlugin<T, { logCount: () => number }>({

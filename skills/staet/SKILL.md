@@ -28,8 +28,8 @@ For plugin options and store handles (`persist`, `history`, `devtools`), read [r
 ## Store & Scoped `<Provider>` Pattern
 
 ```tsx
-import { staet } from "staet";
-import { watch } from "staet/watch";
+import { staet } from "@staet/react";
+import { watch } from "@staet/react/watch";
 
 export const editorStore = staet(
   ({ set, ref: createRef, onMount, onDestroy }) => {
