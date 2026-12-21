@@ -1,3 +1,8 @@
+/**
+ * @module
+ * Zero-React reactive store engine with lazy accessors, substores, sidecar refs, and plugins.
+ */
+
 export { createAccessorNode, readPath, setPathValue, type AccessorHooks } from "./accessors";
 export { batch } from "./batch";
 export {

@@ -20,12 +20,16 @@ export function stripFunctions<T extends object>(state: T): Partial<T> {
 
 const activeKeys = new Set<string>();
 
+function isDevelopment(): boolean {
+  const proc: unknown = Reflect.get(globalThis, "process");
+  if (typeof proc !== "object" || proc === null) return false;
+  const env: unknown = Reflect.get(proc, "env");
+  if (typeof env !== "object" || env === null) return false;
+  return Reflect.get(env, "NODE_ENV") !== "production";
+}
+
 export function trackKey(key: string): () => void {
-  if (
-    activeKeys.has(key) &&
-    typeof process !== "undefined" &&
-    process.env?.NODE_ENV !== "production"
-  ) {
+  if (activeKeys.has(key) && isDevelopment()) {
     console.warn(`[@staet/persist] duplicate key "${key}"`);
   }
   activeKeys.add(key);

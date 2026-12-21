@@ -9,7 +9,7 @@ Standalone reactive client-state library family (`staet`, `@staet/core`, `@staet
 
 ## Pointers
 
-- Usage & API docs: [packages/staet/README.md](packages/staet/README.md)
+- Usage & API docs: [docs/packages/staet.md](docs/packages/staet.md)
 - Vocabulary & ADRs: [GLOSSARY.md](GLOSSARY.md) · [docs/adr/](docs/adr/)
 
 ## Agent skills

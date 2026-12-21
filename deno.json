@@ -1,0 +1,9 @@
+{
+  "workspace": [
+    "./packages/mutative",
+    "./packages/proxy",
+    "./packages/core",
+    "./packages/history",
+    "./packages/persist"
+  ]
+}

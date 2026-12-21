@@ -12,6 +12,5 @@ export default defineConfig({
       generator: "tsgo",
     },
     sourcemap: true,
-    exports: true,
   },
 });

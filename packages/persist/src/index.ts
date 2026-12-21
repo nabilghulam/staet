@@ -1,3 +1,8 @@
+/**
+ * @module
+ * Opt-in persistence plugin for `staet` supporting key-value storage, typed DB/API adapters, and imperative sync.
+ */
+
 export { extendedCodec, jsonCodec, type PersistCodec } from "./codec";
 export type { StandardSchemaIssue, StandardSchemaV1 } from "./helpers";
 export {

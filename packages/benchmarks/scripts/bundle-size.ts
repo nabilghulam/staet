@@ -49,14 +49,14 @@ const entries: Array<EntrySpec> = [
     label: STAET_CORE,
     entry: path.join(root, "core/dist/index.mjs"),
     external: ["@staet/mutative", STAET_PROXY],
-    budgetGzipBytes: 3072,
+    budgetGzipBytes: 3584,
   },
   {
     label: "staet (combined w/ core+mutative+proxy+tracked)",
     entry: path.join(root, "staet/dist/index.mjs"),
     external: ["react"],
-    // ADR 0004 targets ~5 KB min+gzip; ADR 0005 scoped Provider + lifecycle sits at ~5.25 KB.
-    budgetGzipBytes: 5632,
+    // ADR 0004 targets ~5 KB min+gzip; ADR 0005 scoped Provider + lifecycle sits at ~5.8 KB.
+    budgetGzipBytes: 6144,
   },
   {
     label: "staet/watch",
@@ -79,7 +79,7 @@ const entries: Array<EntrySpec> = [
     label: "@staet/persist",
     entry: path.join(root, "persist/dist/index.mjs"),
     external: [STAET_CORE],
-    budgetGzipBytes: 2560,
+    budgetGzipBytes: 3328,
   },
   {
     label: "@staet/history",

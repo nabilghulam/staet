@@ -1,0 +1,30 @@
+# staet 0.1.0 npm Publish Readiness — Design
+
+- **Intent & why:** Ship `staet` and the 7 `@staet/*` packages at `0.1.0` to npm with strong scores across the essential quality and supply-chain checks (tarball hygiene, `publint --strict`, `attw --profile esm-only`, clean production dependency audit, OIDC provenance, and OpenSSF Scorecard).
+- **Size:** Small change (workflow ordering, release publish command confirmation, bundle-size check, and committing the pending release setup).
+- **Goals:**
+  - Make CI and Release pass cleanly from a fresh checkout with no pre-built `dist/`.
+  - Publish all 8 packages in topological order (`mutative`, `proxy`, `core`, `tracked`, `history`, `persist`, `devtools`, `staet`) via npm OIDC + build provenance attestations.
+  - Keep OpenSSF Scorecard essentials intact (`SECURITY.md`, `dependabot.yml`, SHA-pinned Actions, least-privilege permissions, `persist-credentials: false`).
+  - Commit the ready-to-ship release changes cleanly.
+- **Non-goals:**
+  - Publishing to JSR in `0.1.0` (no local `deno` install to verify it, and not required for npm/Scorecard essentials).
+  - Refactoring package code, APIs, or resolving the 47 non-blocking lint warnings.
+- **Anti-goals:**
+  - Falling back to a bare manual `npm publish` without OIDC/provenance or CI verification.
+  - Tagging `v0.1.0` before `ci.yml` is green on `main` and external GitHub/npm OIDC settings are configured.
+- **Constraints:**
+  - `packages/*` must be built before `bun run check` and `bun run test` because cross-package imports resolve to `dist/`.
+  - Zero-React packages and `react` peer-dependency rules from `AGENTS.md` stay untouched.
+  - `bun run build && bun run bench:size` must be run before finalizing if any runtime package changed.
+- **Approaches considered:**
+  - **Approach A — Essential npm + Scorecard first, JSR later (chosen):** Fix workflow ordering, keep npm OIDC + provenance + Scorecard essentials, defer JSR (`publish-jsr` / `deno publish`) out of the `0.1.0` critical path. Lowest risk and fastest path to strong scores on npm and GitHub.
+  - **Approach B — npm + Scorecard + JSR together:** Adds Deno setup, JSR dry-run verification, and JSR OIDC/scope configuration before `0.1.0`. Dropped because it blocks the first release on a second registry.
+  - **Bare manual `npm publish` (dropped):** Loses provenance attestations and automated verification, working against the quality/trust score goal.
+- **Decisions made:**
+  - Reorder `bun run build` before `bun run check` and `bun run test` in both `.github/workflows/ci.yml` and `.github/workflows/release.yml`.
+  - Disable/defer the `publish-jsr` job (in `release.yml`) and `jsr-dry-run` job (in `ci.yml`) from blocking `0.1.0` (leaving `deno.json` and `packages/*/jsr.json` as-is or deferred until JSR follow-up — builder call: disable the workflow jobs by default or remove them only if asked; keeping `deno.json`/`jsr.json` untouched avoids unnecessary churn).
+  - Keep `npm stage publish` only if verified on Node 22's bundled npm; otherwise use `npm publish "$tgz" --access public` gated by the `npm-publish` GitHub environment.
+- **Left to the implementer / user:**
+  - Implementer: apply the workflow ordering fix, verify `bun run build && bun run check && bun run test && bun run verify:pack && bun run bench:size` sequentially, and stage/commit changes when requested.
+  - User (external): verify npm package/scope availability, create the `npm-publish` GitHub environment, configure npm Trusted Publishing (OIDC) for all 8 packages, and push the `v0.1.0` tag once `main` CI is green.

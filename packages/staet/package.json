@@ -29,11 +29,24 @@
   ],
   "type": "module",
   "sideEffects": false,
+  "types": "./dist/index.d.mts",
   "exports": {
-    ".": "./dist/index.mjs",
-    "./derive": "./dist/derive.mjs",
-    "./family": "./dist/family.mjs",
-    "./watch": "./dist/watch.mjs",
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
+    "./derive": {
+      "types": "./dist/derive.d.mts",
+      "default": "./dist/derive.mjs"
+    },
+    "./family": {
+      "types": "./dist/family.d.mts",
+      "default": "./dist/family.mjs"
+    },
+    "./watch": {
+      "types": "./dist/watch.d.mts",
+      "default": "./dist/watch.mjs"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -57,5 +70,8 @@
   },
   "peerDependencies": {
     "react": "^19.0.0"
+  },
+  "engines": {
+    "node": ">=22.18.0"
   }
 }

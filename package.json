@@ -10,13 +10,16 @@
     "build": "vp run --filter \"@staet/*\" --filter staet --filter \"!@staet/benchmarks\" build",
     "check": "vp check && vp run typecheck",
     "test": "vp test run",
+    "verify:pack": "bun scripts/verify-pack.ts",
     "bench:size": "vp run --filter @staet/benchmarks bench:size",
     "bench:runtime": "vp run --filter @staet/benchmarks bench:runtime",
     "bench:all": "vp run --filter @staet/benchmarks bench:all"
   },
   "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.6",
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
+    "publint": "^0.3.25",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vite-plus": "catalog:"

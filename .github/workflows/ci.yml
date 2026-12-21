@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Check, Test, Build & Pack
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.4.4"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build all publishable packages
+        run: bun run build
+
+      - name: Run checks (format, lint, typecheck)
+        run: bun run check
+
+      - name: Run tests
+        run: bun run test
+
+      - name: Verify packed tarballs (contents, publint --strict, attw)
+        run: bun run verify:pack
+
+      - name: Audit production dependencies
+        run: bun audit --prod
+
+      - name: Audit all dependencies (advisory)
+        continue-on-error: true
+        run: bun audit
+
+  jsr-dry-run:
+    name: JSR Publish Dry Run
+    # Deferred past 0.1.0; enable once Deno/JSR scopes are set up.
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+
+      - name: Validate JSR workspace publish
+        run: deno publish --dry-run --allow-dirty

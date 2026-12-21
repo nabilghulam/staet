@@ -27,8 +27,12 @@
   ],
   "type": "module",
   "sideEffects": false,
+  "types": "./dist/index.d.mts",
   "exports": {
-    ".": "./dist/index.mjs",
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -50,5 +54,8 @@
   },
   "peerDependencies": {
     "react": "^19.0.0"
+  },
+  "engines": {
+    "node": ">=22.18.0"
   }
 }
