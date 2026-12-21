@@ -18,6 +18,16 @@ Lightweight reactive state management for React and TypeScript with automatic pr
 
 See [packages/staet/README.md](packages/staet/README.md) for the complete API guide, examples, and benchmarks.
 
+## Agent Skill
+
+Install the `staet` skill for AI coding agents:
+
+```bash
+npx skills add https://github.com/nabilghulam/staet
+```
+
+Source lives in [`skills/staet/SKILL.md`](skills/staet/SKILL.md) with progressive reference guides under `skills/staet/references/`.
+
 ## Development
 
 Requires [Bun](https://bun.sh) and [Vite+ (`vp`)](https://viteplus.dev).
