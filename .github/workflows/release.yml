@@ -121,7 +121,7 @@ jobs:
           for pkg in mutative proxy core tracked history persist devtools staet; do
             name=$(node -p "require('./packages/${pkg}/package.json').name")
             version=$(node -p "require('./packages/${pkg}/package.json').version")
-            if npm view "${name}@${version}" version >/dev/null 2>&1; then
+            if (cd "$DEST" && npm view "${name}@${version}" version >/dev/null 2>&1); then
               echo "Skipping ${name}@${version} (already published)"
               continue
             fi
@@ -134,10 +134,10 @@ jobs:
             fi
             if [[ "$PUBLISH_MODE" == "publish" ]]; then
               echo "Publishing ${name}@${version}..."
-              npm publish "$tgz" --access public
+              (cd "$DEST" && npm publish "$tgz" --access public)
             else
               echo "Staging ${name}@${version}..."
-              npm stage publish "$tgz" --access public
+              (cd "$DEST" && npm stage publish "$tgz" --access public)
             fi
           done
 
